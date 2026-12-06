@@ -44,6 +44,57 @@ def mem_available_mb():
     return 0
 
 
+def kata_processes():
+    """(pid, sandbox id, seconds running) of every Kata hypervisor and shim on the box. The id is the container's
+    (the shim has it whole, the hypervisor's `-name sandbox-<id>` may have only its start)."""
+    found = []
+    try:
+        booted = time.time() - float(Path("/proc/uptime").read_text().split()[0])
+    except OSError:
+        return found
+    ticks = os.sysconf("SC_CLK_TCK")
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = [arg.decode(errors="replace") for arg in (entry / "cmdline").read_bytes().split(b"\0") if arg]
+            stat = (entry / "stat").read_text()
+        except OSError:
+            continue
+        if not argv or not argv[0].startswith("/opt/kata/"):
+            continue
+        sandbox_id = None
+        if "qemu-system" in argv[0] and "-name" in argv[:-1]:
+            name = argv[argv.index("-name") + 1].split(",")[0]
+            sandbox_id = name.removeprefix("sandbox-") if name.startswith("sandbox-") else None
+        elif "containerd-shim-kata" in argv[0] and "-id" in argv[:-1]:
+            sandbox_id = argv[argv.index("-id") + 1]
+        if sandbox_id:
+            started = booted + int(stat.rsplit(")", 1)[1].split()[19]) / ticks
+            found.append((int(entry.name), sandbox_id, time.time() - started))
+    return found
+
+
+def nerdctl_runs(name):
+    """PIDs of the `nerdctl run` client still attached to the container called `name`."""
+    pids = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = [arg.decode(errors="replace") for arg in (entry / "cmdline").read_bytes().split(b"\0") if arg]
+        except OSError:
+            continue
+        if len(argv) > 3 and argv[0].endswith("nerdctl") and argv[1] == "run" and name in argv[2:] \
+                and argv[argv.index(name) - 1] == "--name":
+            pids.append(int(entry.name))
+    return pids
+
+
+def same_sandbox(first, second):
+    return bool(first and second) and (first.startswith(second) or second.startswith(first))
+
+
 class SandboxError(Exception):
     pass
 
@@ -65,6 +116,10 @@ class Sandbox:
         self.runs_dir = Path(state_dir) / "runs"
         self.gradle_cache = Path(state_dir) / "cache" / "gradle"    # downloaded libraries, kept between runs, per product
         self.tools_dir = ROOT / "tools"
+        # No run outlives the slowest role's (or a chat's) timeout, so a Kata VM older than this belongs to nobody
+        timeouts = [role.get("timeout_minutes", 30) for role in cfg.get("roles", {}).values()]
+        longest = max([*timeouts, cfg.get("chat", {}).get("timeout_minutes", 30), 30])
+        self.stray_after = longest * 60 + 600
 
     # -- health --
 
@@ -89,18 +144,54 @@ class Sandbox:
         names = [n for n in r.stdout.split() if n.startswith("dmi-")]
         if names:
             subprocess.run(["sudo", "-n", "nerdctl", "rm", "-f", *names], capture_output=True)
-        # A VM can outlive its container (e.g. a hung run removed by hand). At startup nothing of ours
-        # should be running, so any Kata hypervisor still alive is an orphan. Kill by PID: a `pkill -f`
-        # pattern would also match the sudo/shell command line carrying it.
-        stray = subprocess.run(["pgrep", "-f", "[q]emu-system-x86_64 -name sandbox-"],
-                               capture_output=True, text=True).stdout.split()
-        if stray:
-            subprocess.run(["sudo", "-n", "kill", "-KILL", *stray], capture_output=True)
-            names += stray
+        # A VM can outlive its container (a hung run removed by hand, a VM that never finished booting). At startup
+        # nothing of ours should be running, so every Kata hypervisor and shim still alive is an orphan.
+        processes = kata_processes()
+        self._kill([pid for pid, _, _ in processes])
         dirs = list(self.runs_dir.glob("*")) if self.runs_dir.exists() else []
         for d in dirs:
             shutil.rmtree(d, ignore_errors=True)
-        return len(names), len(dirs)
+        return max(len(names), len({sandbox_id[:8] for _, sandbox_id, _ in processes})), len(dirs)
+
+    def reap_strays(self):
+        """While HQ runs: kill Kata VMs older than any run can be. A VM whose start failed or whose container Kata lost
+        track of keeps its memory until killed, and each one left makes the next boot likelier to fail. -> VMs killed"""
+        processes = kata_processes()
+        stale = {sandbox_id[:8] for _, sandbox_id, age in processes if age > self.stray_after}
+        old = [(pid, sandbox_id) for pid, sandbox_id, _ in processes if sandbox_id[:8] in stale]   # VM and shim alike
+        alive = self._kill([pid for pid, _ in old])
+        survivors = {sandbox_id[:8] for pid, sandbox_id in old if pid in alive}
+        return len({sandbox_id[:8] for _, sandbox_id in old} - survivors)    # a VM counts once all its processes died
+
+    def _destroy(self, name, container_id):
+        """Remove a run's container and make sure its VM and shim are gone: `nerdctl rm` fails on a container Kata
+        lost track of ("Unknown"), and a VM that failed to boot has no container left to remove. -> whether it's gone"""
+        self._kill(nerdctl_runs(name))         # a timed-out run's `nerdctl run` outlives the sudo that HQ killed
+        try:
+            subprocess.run(["sudo", "-n", "nerdctl", "rm", "-f", name], capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            pass                               # a hung removal must not keep the VM (or the run's token and lock)
+        if container_id is None:               # its id file couldn't be read: the stray sweep gets the VM later
+            return False
+        if not container_id:
+            return True
+        own = [pid for pid, sandbox_id, _ in kata_processes() if same_sandbox(sandbox_id, container_id)]
+        return not self._kill(own)
+
+    @staticmethod
+    def _kill(pids):
+        """Kill by PID: a `pkill -f` pattern would also match the sudo/shell command line carrying it. -> PIDs still
+        alive a few seconds later (the stray sweep tries those again)"""
+        if not pids:
+            return set()
+        subprocess.run(["sudo", "-n", "kill", "-KILL", *map(str, pids)], capture_output=True)
+        alive = set(pids)
+        for _ in range(20):
+            alive = {pid for pid in alive if Path(f"/proc/{pid}").exists()}
+            if not alive:
+                break
+            time.sleep(0.1)
+        return alive
 
     # -- one run --
 
@@ -144,8 +235,9 @@ class Sandbox:
                     p = subprocess.run(args + wrapper, stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
                 except subprocess.TimeoutExpired:
-                    subprocess.run(["sudo", "-n", "nerdctl", "rm", "-f", name], capture_output=True)
-                    log.write(f"\n\n[HQ] timed out after {timeout}s; VM destroyed\n")
+                    gone = self._destroy(name, self._container_id(run_dir))
+                    log.write(f"\n\n[HQ] timed out after {timeout}s; "
+                              f"{'VM destroyed' if gone else 'VM still running, the stray sweep will retry'}\n")
                     return harness.RunOutcome(exit_code=124, cost_usd=None, timed_out=True)
                 log.write(p.stdout)
                 noise = [ln for ln in p.stderr.splitlines() if "level=warning" not in ln
@@ -156,6 +248,8 @@ class Sandbox:
                                       text=harness._text(harness_name, p.stdout))
         finally:
             try:
+                # `--rm` removes a run that ended normally; one that failed to boot or crashed can leave its VM running
+                self._destroy(name, self._container_id(run_dir))
                 if token is not None:
                     self.gate.revoke(token)
                 shutil.rmtree(run_dir, ignore_errors=True)
@@ -189,13 +283,26 @@ class Sandbox:
                 raise SandboxError(f"not enough free memory for a {need_mb} MB VM after {max_wait}s")
             time.sleep(5)
 
+    @staticmethod
+    def _container_id(run_dir):
+        """The run's container id from the file nerdctl writes as root: "" if there is none (the VM never got that
+        far), None if it couldn't be read."""
+        cid_file = Path(run_dir) / "cid"
+        try:
+            return cid_file.read_text().strip()
+        except FileNotFoundError:
+            return ""
+        except OSError:                        # written under a stricter umask: read it the way it was written
+            read = subprocess.run(["sudo", "-n", "cat", str(cid_file)], capture_output=True, text=True, check=False)
+            return read.stdout.strip() if read.returncode == 0 else None
+
     def _pi_models(self):
         """Point pi's built-in providers at the gate; the run token is the API key."""
         return {"providers": {p: {"baseUrl": f"{self.gate_url}/llm/{p}/v1", "apiKey": "$DMI_RUN_TOKEN"}
                               for p in ("nvidia", "openrouter")}}
 
     def _nerdctl_args(self, name, cwd, run_dir, add_dirs, vm, token, harness_name, role_cfg, via_stdin):
-        args = ["sudo", "-n", "nerdctl", "run", "--rm", "--name", name,
+        args = ["sudo", "-n", "nerdctl", "run", "--rm", "--name", name, "--cidfile", str(run_dir / "cid"),
                 "--runtime", "io.containerd.kata.v2", "--network", self.network,
                 # No DNS: lookups fail instantly instead of waiting out timeouts on dropped packets.
                 # (Everything an agent needs is reached by the gate's IP address.)
