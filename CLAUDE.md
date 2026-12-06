@@ -8,7 +8,8 @@ in `products/<name>/` as **separate git repos** (git-ignored here); never commit
 ## Where things are
 - `hq/`: the Python framework. `orchestrator.py` is the pipeline, `policy.py` the state machines, `board.py`
   the SQLite board, `discord_bot.py` the crew's bots, `gitops.py` / `github.py` the product repos and GitHub,
-  `library.py` the design library and screenshots, `claudemd.py` / `readme.py` what every product repo gets.
+  `library.py` the design library and screenshots, `claudemd.py` / `readme.py` what every product repo gets,
+  `harness.py` how an agent run is launched, `fake_agents.py` the scripted offline stand-in the tests run on.
 - `agents/<role>/charter.md`, `company/handbook.md`: instructions the agents get. `config/dmi.yaml`: all settings.
 - `sandbox/`, `deploy/`: Kata microVM setup and the systemd service. `tests/`: `uv run pytest`.
 - `README.md` explains the pipeline, Discord setup, running it and the GitHub flow.
@@ -30,7 +31,8 @@ in `products/<name>/` as **separate git repos** (git-ignored here); never commit
   they hold: `member`, `ticket`, `product`, `character`, `message`. Loop variables too (`for key, member in team.items()`).
   Short names are fine only where the meaning is plain, such as `i` as an index or `e` in `except ... as e`.
 - Tests must pass (`uv run pytest`); the service is `dmi` (`sudo systemctl restart dmi` only when
-  `sudo nerdctl ps -q` shows no agent running).
+  `pgrep -f '^/opt/kata/bin/qemu-system'` finds no agent microVM; `nerdctl ps` can miss
+  a running agent whose state shows as "Unknown").
 - Products are referred to by name (`dmi show nudge`); tickets are `T-<n>`; unapproved ideas are `I-<n>`.
 - Product repos: work lands on `develop` (one commit per ticket, no merge commits, one PR per ticket); `master` is
   only moved by a launch. Commits are authored as the crew member who did the work (`Pam (Designer)`). Commit messages

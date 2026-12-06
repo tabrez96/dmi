@@ -9,6 +9,7 @@ Each run gets its own VM (its own kernel), booted from the dmi-agent image:
   - CPU and memory limits, and HQ waits for free memory before booting another VM
 """
 
+import fcntl
 import json
 import os
 import secrets
@@ -22,6 +23,7 @@ from . import harness
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLED_NETWORK = Path("/usr/local/sbin/dmi-sandbox-network")   # root-owned copy (sandbox/install-boot.sh)
+BUILD_LOCK = Path("/run/lock/dmi-agent-build.lock")   # runs hold it shared, sandbox/build.sh exclusively
 
 
 def network_script():
@@ -106,7 +108,6 @@ class Sandbox:
         cwd, log_path = Path(cwd).resolve(), Path(log_path)
         vm = {**self.default_vm, **role_cfg.get("vm", {})}
         self.check_network()   # every run: never boot a VM onto an open network
-        self._wait_for_memory(vm["memory_mb"])
         timeout = role_cfg.get("timeout_minutes", 30) * 60
         run_id = secrets.token_hex(4)
         name = f"dmi-{run_id}"
@@ -116,7 +117,10 @@ class Sandbox:
         # It can't be mounted read-only (Kata empties a file mounted inside another mount), so it's put back.
         dotgit = cwd / ".git"
         saved_dotgit = dotgit.read_bytes() if dotgit.is_file() and not dotgit.is_symlink() else None
+        build_lock = None
         try:
+            build_lock = self._hold_off_builds()
+            self._wait_for_memory(vm["memory_mb"])
             run_dir.mkdir(parents=True, exist_ok=True)
             token = self.gate.issue(label, {provider_of(harness_name, model)}, web=role_cfg.get("web", False),
                                     packages=role_cfg.get("packages", False), ttl=timeout + 300,
@@ -151,11 +155,23 @@ class Sandbox:
             return harness.RunOutcome(exit_code=p.returncode, cost_usd=harness._cost(harness_name, p.stdout),
                                       text=harness._text(harness_name, p.stdout))
         finally:
-            if token is not None:
-                self.gate.revoke(token)
-            shutil.rmtree(run_dir, ignore_errors=True)
-            if saved_dotgit is not None:
-                self._restore_file(dotgit, saved_dotgit)
+            try:
+                if token is not None:
+                    self.gate.revoke(token)
+                shutil.rmtree(run_dir, ignore_errors=True)
+                if saved_dotgit is not None:
+                    self._restore_file(dotgit, saved_dotgit)
+            finally:
+                if build_lock is not None:
+                    build_lock.close()                  # only now, with the VM gone, may an image build start
+
+    @staticmethod
+    def _hold_off_builds():
+        """Hold the build lock shared for this run: waits while sandbox/build.sh builds the agent image (the two
+        together ran the box out of memory), and keeps a build from starting until this run's VM is gone."""
+        lock = open(BUILD_LOCK, "a")  # noqa: SIM115 - held for the whole run, closed in run()'s finally
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        return lock
 
     def _wait_for_memory(self, need_mb, max_wait=900):
         """Wait until there is room for a VM of `need_mb`, then reserve it while the VM boots."""
@@ -202,7 +218,7 @@ class Sandbox:
         env = {"HOME": "/home/agent", "DMI_GATE": self.gate_url, "DMI_RUN_TOKEN": token, "PI_OFFLINE": "1",
                "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64", "ANDROID_HOME": android, "ANDROID_SDK_ROOT": android,
                "PATH": f"{self.tools_dir}:/opt/swift/usr/bin:/opt/gradle/bin:{android}/cmdline-tools/latest/bin:"
-                       f"{android}/platform-tools:/usr/local/bin:/usr/bin:/bin"}
+                       f"{android}/platform-tools:/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin:/bin"}
         if harness_name == "claude":
             env.update({"ANTHROPIC_BASE_URL": f"{self.gate_url}/llm/anthropic", "ANTHROPIC_AUTH_TOKEN": token,
                         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",

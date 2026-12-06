@@ -24,11 +24,11 @@ RUN apt-get update \
 ENV PATH="/opt/swift/usr/bin:${PATH}"
 
 # uv and Python, so agents can run `uv sync` / `uv lock` / `uv run pytest` offline (the sandbox can't download a
-# Python). Packages still come through the gate's PyPI allowlist. 3.14 is the current stable release.
-ARG UV_VERSION=0.12.17
+# Python). Packages still come through the gate's PyPI allowlist. 3.15 is the current stable release; 3.14 stays for products started on it.
+ARG UV_VERSION=0.13.12
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy
 RUN pip install --no-cache-dir --break-system-packages "uv==${UV_VERSION}" \
- && UV_PYTHON_DOWNLOADS=automatic uv python install 3.14 \
+ && UV_PYTHON_DOWNLOADS=automatic uv python install 3.14 3.15 \
  && chmod -R a+rX /opt/python \
  && uv python list --only-installed \
  && rm -rf /tmp/uv-cache
@@ -53,6 +53,27 @@ RUN apt-get update \
       "build-tools;34.0.0" "build-tools;35.0.0" "build-tools;36.0.0" >/dev/null \
  && chmod -R a+rX "${ANDROID_HOME}" /opt/gradle
 ENV PATH="/opt/gradle/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH}"
+
+# PostgreSQL 18 with pgvector (from the PostgreSQL project's own apt repository) and Chromium for
+# Playwright, so agents can run a product's database and browser tests offline. The server isn't started here: an agent
+# runs it in a scratch directory (`initdb -D /tmp/pg && pg_ctl -D /tmp/pg -o "-k /tmp" start`, then `psql -h /tmp -d postgres`:
+# the default socket directory isn't writable), since the VM's filesystem is read-only.
+# Playwright's own Chromium goes into a fixed folder; a product's Playwright must be the version that matches it.
+ARG PLAYWRIGHT_VERSION=1.57.0
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+RUN install -d /usr/share/postgresql-common/pgdg \
+ && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-18 postgresql-18-pgvector postgresql-client-18 libpq-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+ && npm install -g --no-fund --no-audit "playwright@${PLAYWRIGHT_VERSION}" \
+ && playwright install --with-deps chromium \
+ && chmod -R a+rX /opt/playwright \
+ && rm -rf /var/lib/apt/lists/* && npm cache clean --force
+ENV PATH="/usr/lib/postgresql/18/bin:${PATH}"
 
 # Non-root agent user (uid 1000, matching the host user that owns the worktrees).
 RUN userdel -r node 2>/dev/null; useradd -m -u 1000 -s /bin/bash agent

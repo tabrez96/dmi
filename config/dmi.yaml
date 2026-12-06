@@ -7,7 +7,7 @@ workdir: .dmi-work          # per-ticket worktrees (.dmi-work/<slug>/T-<id>) + p
 state_dir: .dmi             # board.db + run logs
 
 tick_seconds: 30             # how often HQ looks for work when idle
-max_concurrent: 4            # agent jobs (microVMs) running at once; sized for 12 GB
+max_concurrent: 3            # agent jobs (microVMs) running at once: 3 x 3 GB fits the 11 GB HQ VM
 lease_seconds: 3600          # a claimed item is freed after this if HQ dies mid-run
 ask_stack: true              # the architect asks you which tech stack to use before he designs the system
 validate_ideas: true         # an idea you bring goes to the analyst first (questions, then a brief you approve)
@@ -66,7 +66,7 @@ safety:
   chat_tools: read           # read = chat can read the product repos, read-only, in a microVM; none = no file access
 
 sandbox:
-  image: dmi-agent:3         # built by sandbox/build.sh
+  image: dmi-agent:5         # built by sandbox/build.sh
   network: dmi-agents        # locked down by sandbox/network.sh: VMs can reach the gate and nothing else
   gate: {listen: 0.0.0.0, ip: 10.88.77.1, port: 8787}
   vm: {cpus: 2, memory_mb: 2048}      # default size; roles can override with `vm:`
