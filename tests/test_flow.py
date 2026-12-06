@@ -976,11 +976,11 @@ def test_a_role_waits_while_its_claude_login_is_out_of_its_usage_window(hq):
     from hq.harness import agent_env
     original = dict(hq.cfg["roles"]["engineer"])
     hq.cfg["roles"]["engineer"].update(harness="claude", model="claude-sonnet-5-5")
-    hq._sandbox = SimpleNamespace(gate=SimpleNamespace(claude_paused=lambda model: 600 if "sonnet" in model else 0))
+    hq._sandbox = SimpleNamespace(reap_strays=lambda: 0, gate=SimpleNamespace(claude_paused=lambda model: 600 if "sonnet" in model else 0))
     tid = hq.board.create("Add export", "")
     drain(hq)
     assert hq.board.get(tid)["state"] == policy.READY_FOR_DEV and "engineer" not in roles(hq)    # planned, then waits
-    hq._sandbox = SimpleNamespace(gate=SimpleNamespace(claude_paused=lambda model: 0))
+    hq._sandbox = SimpleNamespace(reap_strays=lambda: 0, gate=SimpleNamespace(claude_paused=lambda model: 0))
     hq.cfg["roles"]["engineer"] = original                                     # the scripted engineer again
     drain(hq)
     assert hq.board.get(tid)["state"] == policy.SHIPPED

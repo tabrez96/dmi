@@ -481,6 +481,7 @@ class HQ:
         jobs = []
         self._poll_prs()
         self._poll_ci()
+        self._reap_vms()
         started = set()   # products that already got a ticket this pass (build.one_at_a_time)
         for t in self.board.list([policy.APPROVED]):
             if (t.get("builder") == "designer" and self.board.deps_shipped(t) and not self._setup_waits(t)
@@ -1642,6 +1643,19 @@ class HQ:
                         "why and what to change.", kind="status")
 
     CI_TITLE = "Fix the failing build on develop"
+
+    REAP_SECONDS = 300
+
+    def _reap_vms(self):
+        """Every few minutes, kill agent VMs older than any run can be (a failed boot, a container Kata lost): left
+        alone they keep their memory until HQ restarts, and the squeeze makes the next VMs fail to boot too."""
+        sandbox = self._sandbox                  # only one already started: reaping never boots the sandbox
+        if sandbox is None or time.time() - getattr(self, "_reaped", 0) < self.REAP_SECONDS:
+            return
+        self._reaped = time.time()
+        killed = sandbox.reap_strays()
+        if killed:
+            self.say(f"Killed {killed} stray agent VM(s) that outlived their runs")
 
     def _poll_ci(self, force=False):
         """A failed build on a product's develop branch becomes a ticket on its own: HQ reads the failed job's log
