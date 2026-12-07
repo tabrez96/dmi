@@ -309,6 +309,18 @@ class GitHub:
             return newest["updated_at"]                 # unless a review got through after that refusal
         return summary["updated_at"] if held else None
 
+    def merge_risk(self, slug, number, bot):
+        """CodeRabbit's merge risk for a PR, from its summary comment: ("low" | "moderate" | "high", the commit it
+        covers), or None when it gave none."""
+        for comment in sorted(self._list(f"/repos/{slug}/issues/{number}/comments?per_page=100"),
+                              key=lambda each: each["created_at"], reverse=True):
+            body = comment.get("body") or ""
+            if (comment.get("user") or {}).get("login") != bot or not _RISK.search(body):
+                continue
+            covered = _RISK_COVERS.search(body)
+            return _RISK.search(body).group(1).lower(), covered.group(1) if covered else ""
+        return None
+
     def review_after(self, slug, number, bot, after=0):
         """The newest review of a PR by `bot` with an id above `after`: (id, body, [inline comments]) or None.
         Comments are the review's own inline comments, each {"comment_id", "where", "body"}, cleaned of the bot's markup."""
@@ -382,6 +394,8 @@ def log_excerpt(text, limit=3500):
 
 HQ_MARK = "<!-- dmi -->"       # on everything HQ writes to a PR, so it never reads its own words as yours
 _SUMMARY = "auto-generated comment: summarize by coderabbit.ai"      # CodeRabbit's walkthrough comment
+_RISK = re.compile(r"\*\*Merge Risk:\*\* \*\*\W*(Low|Moderate|High)\*\*")
+_RISK_COVERS = re.compile(r'"coveredCommitId":"([0-9a-f]+)"')
 _HELD_UP = re.compile(r"auto-generated comment: (?:rate limited|review in progress) by coderabbit\.ai")
 _OK_ONLY = re.compile(r"^\W*(lgtm|looks good( to me)?|ship it|merge( it)?|approved?|thanks?|thank you|👍|✅|:\+1:)\W*$", re.IGNORECASE)
 
