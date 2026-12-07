@@ -50,3 +50,18 @@ def test_head_runs_reads_every_page():
     client._call = lambda method, path: {"total_count": 101, "workflow_runs": pages[int(path.rsplit("page=", 1)[1])]}
     assert sorted((run["name"], run["conclusion"]) for run in client.head_runs("me/app", "abc")) == \
         [("Lint", "success"), ("Tests", "failure")]
+
+
+def test_merge_risk_reads_the_level_and_the_commit_it_covers():
+    client = github_api.GitHub("token")
+    bot = "coderabbitai[bot]"
+    markup = ("<!-- final_review_risk_label\n**Merge Risk:** **🟡 Moderate** · up to `f51b9`\n-->\n"
+              '<!-- final_review_risk_coverage:{"sourceCommitId":"f51b9a1","coveredCommitId":"f51b9a1","kind":"reviewed"} -->')
+    client._list = lambda path: [{"user": {"login": bot}, "body": markup, "created_at": "2026-11-01T00:00:00Z"},
+                                 {"user": {"login": bot}, "body": "no rating here", "created_at": "2026-11-02T00:00:00Z"}]
+    assert client.merge_risk("me/app", 1, bot) == ("moderate", "f51b9a1")
+    client._list = lambda path: [{"user": {"login": bot}, "body": markup.replace("🟡 Moderate", "🟢 Low"),
+                                  "created_at": "2026-11-01T00:00:00Z"}]
+    assert client.merge_risk("me/app", 1, bot)[0] == "low"
+    client._list = lambda path: [{"user": {"login": bot}, "body": "walkthrough", "created_at": "2026-11-01T00:00:00Z"}]
+    assert client.merge_risk("me/app", 1, bot) is None

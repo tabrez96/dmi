@@ -10,6 +10,7 @@ import pytest
 from conftest import drain, roles
 
 from hq import gitops, policy
+from hq.github import GitHubError
 
 
 class FakeGitHub:
@@ -33,6 +34,9 @@ class FakeGitHub:
 
     def review_finished(self, slug, sha, context="CodeRabbit"):
         return getattr(self, "reviewed", False)
+
+    def merge_risk(self, slug, number, bot):
+        return getattr(self, "risk", None)
 
     def review_stalled(self, slug, number, bot):
         return getattr(self, "stalled", None)
@@ -326,16 +330,16 @@ def test_coderabbit_round_limit_leaves_the_rest_to_the_pm(gh_hq):
     hq, pid, _bare = gh_hq
     tid = make(hq, pid, "Add feature")
     drain(hq)
-    for rid in (10, 20):
+    for rid in (10, 20, 25):
         review(hq, 1, rid, "Real bug.")
         hq.tick()
         drain(hq)
-    assert hq.board.get(tid)["review_rounds"] == 2
+    assert hq.board.get(tid)["review_rounds"] == 3
     review(hq, 1, 30, "Another thing.")
     hq.tick()
     t = hq.board.get(tid)
     assert t["state"] == policy.READY_TO_SHIP and t["review_cursor"] == 30
-    assert "leaving them for you" in hq.board.messages("ticket", tid)[-1]["body"]
+    assert "Another thing." in hq.board.messages("ticket", tid)[-1]["body"]
 
 
 def test_a_held_up_coderabbit_review_is_asked_for_again_hourly(gh_hq):
@@ -401,13 +405,159 @@ def test_comments_left_for_the_pm_keep_michael_from_merging(gh_hq):
     hq, pid, _bare = gh_hq
     tid = make(hq, pid, "Add feature")
     drain(hq)
-    hq.board.update(tid, review_rounds=2)
+    hq.board.update(tid, review_rounds=3)
     review(hq, 1, 10, "One more thing.")
     hq.github.reviewed = True
     hq._pr_polled = 0
     hq.tick()
-    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP and "leaving them for you" in \
-        hq.board.messages("ticket", tid)[-1]["body"]
+    last = hq.board.messages("ticket", tid)[-1]
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP and "One more thing." in last["body"]
+    assert "fix_review" in str(last["actions"]) and "approve" in str(last["actions"])
+
+
+def test_michael_merges_a_low_risk_pr_even_with_comments_left_after_the_rounds(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.update(tid, review_rounds=3)
+    review(hq, 1, 10, "One more thing.")
+    hq.github.reviewed = True
+    hq.github.risk = ("low", "abc123")
+    hq.github.run = {"id": 9, "status": "completed", "conclusion": "success", "sha": "abc123", "url": "u", "name": "CI"}
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.SHIPPED
+    assert any("though some of its comments are left" in message["body"] for message in hq.board.messages("ticket", tid))
+
+
+def test_a_ticket_left_for_the_pm_earlier_merges_once_its_risk_is_low(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.event(tid, "hq", "reviews_left_for_pm")                              # left before the risk rule existed
+    hq.github.reviewed = True
+    hq.github.run = {"id": 9, "status": "completed", "conclusion": "success", "sha": "abc123", "url": "u", "name": "CI"}
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP                     # no rating yet: not enough
+    hq.github.risk = ("low", "abc123")
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.SHIPPED
+
+
+def test_fix_these_gives_the_left_comments_one_more_round(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.update(tid, review_rounds=3)
+    review(hq, 1, 10, "Real bug.")
+    hq.github.reviewed = True
+    hq._pr_polled = 0
+    hq.tick()                                                          # left for the owner
+    hq.act("ticket", tid, "fix_review", "")
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] != policy.READY_TO_SHIP          # Jim triages the same comments again
+    with pytest.raises(policy.IllegalTransition):
+        hq.act("ticket", tid, "fix_review", "")                        # nothing is waiting any more
+
+
+def test_michael_merges_on_low_risk_and_asks_the_owner_on_moderate(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.github.reviewed = True
+    hq.github.risk = ("moderate", "abc123")
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP
+    assert "merge risk **moderate**" in hq.board.messages("ticket", tid)[-1]["body"]
+    hq.github.risk = ("low", "abc123")
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.SHIPPED
+
+
+def test_one_fix_these_covers_every_batch_left_before_it(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.event(tid, "hq", "reviews_left_for_pm")
+    hq.board.event(tid, "hq", "reviews_left_for_pm")                   # a second batch before the owner answered
+    hq.act("ticket", tid, "fix_review", "")
+    hq.github.reviewed = True
+    hq.github.run = {"id": 9, "status": "completed", "conclusion": "success", "sha": "abc123", "url": "u", "name": "CI"}
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.SHIPPED                # nothing left: no rating needed
+
+
+def test_a_low_rating_of_another_commit_doesnt_count(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.event(tid, "hq", "reviews_left_for_pm")
+    hq.github.reviewed = True
+    hq.github.risk = ("low", "abc12f0")                                # same first five characters as the head
+    hq.github.run = {"id": 9, "status": "completed", "conclusion": "success", "sha": "abc123", "url": "u", "name": "CI"}
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP
+
+
+def test_a_low_risk_designer_ticket_still_gets_the_owners_buttons(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.update(tid, review_rounds=3, builder="designer")             # Michael never merges a design
+    review(hq, 1, 10, "One more thing.")
+    hq.github.reviewed = True
+    hq.github.risk = ("low", "abc123")
+    hq._pr_polled = 0
+    hq.tick()
+    last = hq.board.messages("ticket", tid)[-1]
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP
+    assert "fix_review" in str(last["actions"]) and "Michael merges" not in last["body"]
+
+
+def test_a_low_risk_pr_waits_while_a_reviewers_comments_cant_be_read(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.update(tid, review_rounds=3)
+    review(hq, 1, 10, "One more thing.")
+    hq.github.reviewed = True
+    hq.github.risk = ("low", "abc123")
+    hq.github.run = {"id": 9, "status": "completed", "conclusion": "success", "sha": "abc123", "url": "u", "name": "CI"}
+
+    def kody_down(t, slug):
+        raise GitHubError("Kody's comments: 502")
+    hq._kody_comments = kody_down
+    for _ in range(2):                                                 # the hold doesn't let a later poll skip the read
+        hq._pr_polled = 0
+        hq.tick()
+        assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP
+    assert any("Kody's review couldn't be read" in message["body"] for message in hq.board.messages("ticket", tid))
+    hq._kody_comments = lambda t, slug: ([], {})
+    hq._pr_polled = 0
+    hq.tick()
+    assert hq.board.get(tid)["state"] == policy.SHIPPED
+
+
+def test_without_auto_merge_a_low_risk_still_asks_the_owner(gh_hq):
+    hq, pid, _bare = gh_hq
+    hq.cfg["github"]["auto_merge"] = False
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    hq.board.update(tid, review_rounds=3)
+    review(hq, 1, 10, "One more thing.")
+    hq.github.reviewed = True
+    hq.github.risk = ("low", "abc123")
+    hq._pr_polled = 0
+    hq.tick()
+    assert "fix_review" in str(hq.board.messages("ticket", tid)[-1]["actions"])
+
 
 def test_coderabbit_review_without_comments_is_ignored(gh_hq):
     hq, pid, _bare = gh_hq
@@ -1118,6 +1268,22 @@ def test_a_triage_that_leaves_comments_undecided_runs_again(gh_hq):
                      hq.repo_for(hq.board.get(tid)))
     ticket = hq.board.get(tid)
     assert ticket["state"] == policy.PR_REVIEW and ticket["attempts"] == 1
+
+
+def test_sending_a_ticket_back_brings_the_comments_the_planner_skipped(gh_hq):
+    hq, pid, _bare = gh_hq
+    tid = make(hq, pid, "Add feature")
+    drain(hq)
+    items = [{"id": 1, "where": "a.py:1", "body": "Late responses overwrite newer progress"}]
+    hq.board.update(tid, state=policy.PR_REVIEW, pr_feedback=json.dumps(items))
+    hq._after_triage(hq.board.get(tid), {"fix": [], "skip": [{"id": 1, "reason": "calls never overlap"}]},
+                     hq.repo_for(hq.board.get(tid)))
+    assert hq.board.get(tid)["state"] == policy.READY_TO_SHIP
+    hq.say_ticket(tid, "Address CodeRabbit's comments")
+    feedback = [event["note"] for event in hq.board.events(tid) if event["kind"] == "feedback"][-1]
+    assert feedback.startswith("Address CodeRabbit's comments")
+    assert "Late responses overwrite newer progress" in feedback and "calls never overlap" in feedback
+    assert "review comments" in hq.board.messages("ticket", tid)[-1]["body"]
 
 
 def test_michael_waits_when_the_owners_comments_cant_be_read(gh_hq):

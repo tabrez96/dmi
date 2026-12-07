@@ -27,7 +27,7 @@ github:
   coderabbit:                # CodeRabbit's review of a ticket's PR: the planner triages it, the engineer fixes only what's worth it
     enabled: true
     bot: coderabbitai[bot]
-    max_rounds: 2            # times the reviewers (CodeRabbit and Kody together) may send a ticket back; after that the PM reads the PR
+    max_rounds: 3            # times the reviewers (CodeRabbit and Kody together) may send a ticket back; after that the PM decides (Fix these / Merge anyway)
     retry_hours: 1           # its review rate limited or stuck this long: HQ comments `@coderabbitai review` on the PR (0 = never)
     max_retries: 5           # tries per ticket before HQ leaves it to the PM
   kody:                      # Kody (Kodus), a second reviewer: its comments take the same path as CodeRabbit's
