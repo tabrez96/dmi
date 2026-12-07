@@ -696,10 +696,9 @@ class HQ:
         outputs = Path(cwd) / ".dmi"
         names = ("plan.md", "brief.md", "ux.md", "design.md", "tickets.json")
         before = {name: (outputs / name).read_bytes() if (outputs / name).is_file() else None for name in names}
-        for model in [rc["model"], rc.get("fallback")]:
-            if not model:
-                continue
-            if kind != "chat":
+
+        def attempt(model, text, fresh=True):
+            if kind != "chat" and fresh:
                 (outputs / "result.json").unlink(missing_ok=True)     # never a failed attempt's result
                 for name, content in before.items():         # nor its files: each attempt starts where the turn did
                     if content is None:
@@ -712,23 +711,49 @@ class HQ:
                      and not (kind == "chat" and rc.get("no_tools")))   # no-tool chat can't touch anything
             if in_vm:
                 t0 = time.time()
-                out = self.vms.run(rc["harness"], model, rc, system, prompt, cwd, log, f"{tag} {role}", add_dirs)
+                out = self.vms.run(rc["harness"], model, rc, system, text, cwd, log, f"{tag} {role}", add_dirs)
                 self.board._emit("vm_run", run=run_id, role=role, label=f"{tag} {role}", exit_code=out.exit_code,
                                  duration_s=round(time.time() - t0, 1))
             else:
-                out = harness.run(rc["harness"], model, rc, system, prompt, cwd, log, role, subject, add_dirs)
+                out = harness.run(rc["harness"], model, rc, system, text, cwd, log, role, subject, add_dirs)
             if kind != "chat" and Path(cwd).is_dir():
                 gone = drop_outside_links(cwd)
                 if gone:
                     self.say(f"!! {tag} {role} left links out of its workspace; removed: {', '.join(gone[:5])}")
             # Pipeline agents write .dmi/result.json; chat replies come back as their final text.
             result = harness.parse_reply(out.text) if kind == "chat" else self._read_result(cwd)
-            ok = out.exit_code == 0 and result is not None
-            self.board.finish_run(run_id, ok, out.cost_usd)
-            if ok:
+            self.board.finish_run(run_id, out.exit_code == 0 and result is not None, out.cost_usd)
+            return out, result, log
+
+        for model in [rc["model"], rc.get("fallback")]:
+            if not model:
+                continue
+            out, result, log = attempt(model, prompt)
+            if (kind != "chat" and out.exit_code == 0 and result is None and out.text.strip()
+                    and not self._over_budget(role)):            # the repair is a run too: it counts against the cap
+                self.say(f"{tag} {role} finished without its result file; asking once more for just the file")
+                out, result, log = attempt(model, self._missing_result_prompt(prompt, out.text), fresh=False)
+            if out.exit_code == 0 and result is not None:
                 return result
             self.say(f"{role} on {model} failed (exit {out.exit_code}); log: {log}")
         return None
+
+    @classmethod
+    def _missing_result_prompt(cls, prompt, reply):
+        """The turn's prompt with the reply added before its closing result note, which stays last (it is how a
+        pipeline prompt is told from a chat one)."""
+        body = prompt.rstrip().removesuffix(prompts.RESULT_NOTE).rstrip()
+        return f"{body}{cls._missing_result_note(reply)}\n\n{prompts.RESULT_NOTE}"
+
+    @staticmethod
+    def _missing_result_note(reply):
+        """A run that did the work and replied, but never wrote .dmi/result.json: the same turn again, with its reply,
+        so the agent writes the file instead of the turn counting as a failure."""
+        return ("\n\n## Your last run ended without writing .dmi/result.json\n"
+                "HQ only reads that file, so the run counted for nothing. Your work in the cwd is still there and your "
+                "final reply is below. Don't redo the work: write .dmi/result.json now, as your charter describes, from "
+                "what you concluded.\n\n"
+                f"<last_reply>\n{reply.strip()[:6000]}\n</last_reply>")
 
     @staticmethod
     def _read_result(cwd):

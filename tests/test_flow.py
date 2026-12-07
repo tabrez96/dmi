@@ -49,6 +49,39 @@ def test_a_teammates_question_goes_to_michael_before_the_pm(hq, monkeypatch):
     assert hq.board.get(tid)["state"] == policy.SHIPPED
 
 
+def test_a_run_that_forgets_its_result_file_is_asked_once_for_just_the_file(hq, monkeypatch):
+    real = hq_module.harness.run
+    prompts = []
+
+    def run(harness_name, model, role_cfg, system, prompt, cwd, log, role=None, subject=None, add_dirs=()):
+        if role == "engineer":
+            prompts.append(prompt)
+            if len(prompts) == 1:                      # did the work, replied, never wrote .dmi/result.json
+                return hq_module.harness.RunOutcome(exit_code=0, cost_usd=0.0, text="Done: the export works.")
+        return real(harness_name, model, role_cfg, system, prompt, cwd, log, role, subject, add_dirs)
+    monkeypatch.setattr(hq_module.harness, "run", run)
+    tid = hq.board.create("Add the export")
+    drain(hq)
+    assert "Done: the export works." in prompts[1] and "<last_reply>" not in prompts[0]
+    assert prompts[1].endswith(hq_module.prompts.RESULT_NOTE)                    # still a pipeline turn, not a chat
+    assert hq.board.get(tid)["state"] == policy.SHIPPED and hq.board.get(tid)["attempts"] == 0
+
+
+def test_no_repair_run_once_the_role_is_out_of_daily_runs(hq, monkeypatch):
+    runs = []
+
+    def run(harness_name, model, role_cfg, system, prompt, cwd, log, role=None, subject=None, add_dirs=()):
+        runs.append(prompt)
+        return hq_module.harness.RunOutcome(exit_code=0, cost_usd=0.0, text="Done.")
+    monkeypatch.setattr(hq_module.harness, "run", run)
+    checks = []
+    monkeypatch.setattr(hq, "_over_budget", lambda role, chat=False: checks.append(role) or len(checks) > 1)
+    hq.board.create("Add the export")
+    hq.ticket_turn("planner", 1)                                   # admitted, then the cap is reached by this run
+    assert runs and len(checks) >= 2                              # the repair was considered and turned down
+    assert all("<last_reply>" not in prompt for prompt in runs)
+
+
 def test_a_question_while_planning_goes_back_to_planning(hq, monkeypatch):
     real = hq._invoke
     runs = []
