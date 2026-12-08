@@ -57,6 +57,7 @@ class RunOutcome:
     cost_usd: float | None
     timed_out: bool = False
     text: str = ""          # the agent's final reply (used by chat, which may have no tools)
+    usage_limited: bool = False   # Claude answered 429: the login is out of its usage window, not an agent failure
 
 
 def parse_reply(text):
@@ -136,7 +137,8 @@ def run(harness, model, role_cfg, system, prompt, cwd, log_path, role=None, subj
             log.write(f"\n\n[HQ] timed out after {timeout}s\n")
             return RunOutcome(exit_code=124, cost_usd=None, timed_out=True)
         log.write(p.stdout)
-    return RunOutcome(exit_code=p.returncode, cost_usd=_cost(harness, p.stdout), text=_text(harness, p.stdout))
+    return RunOutcome(exit_code=p.returncode, cost_usd=_cost(harness, p.stdout), text=_text(harness, p.stdout),
+                      usage_limited=_usage_limited(harness, p.stdout))
 
 
 def _claude_json(stdout):
@@ -149,6 +151,10 @@ def _claude_json(stdout):
 
 def _cost(harness, stdout):
     return _claude_json(stdout).get("total_cost_usd") if harness == "claude" else None
+
+
+def _usage_limited(harness, stdout):
+    return harness == "claude" and _claude_json(stdout).get("api_error_status") == 429
 
 
 def _text(harness, stdout):

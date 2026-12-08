@@ -169,6 +169,7 @@ class HQ:
         self.workdir = self.root / self.cfg["workdir"]
         self.board = Board(self.state_dir / "board.db")
         self._local = threading.local()
+        self._usage_waits = {}      # role -> when HQ may start it again after a 429 the gate didn't pause a login for
         self._sandbox = None
         self._sandbox_lock = threading.Lock()
         self.listeners = []   # callables(member_key, activity or None): Discord presence
@@ -561,7 +562,7 @@ class HQ:
         once each time, not every ticket blocked."""
         said = self.__dict__.setdefault("_runs_said", set())
         limit = self.cfg["roles"][role].get("max_runs_per_day")
-        started = sorted(run["started"] for run in self.board.runs_since(time.time() - 86400, role, chat=False))
+        started = sorted(run["started"] for run in self.board.runs_since(time.time() - 86400, role, chat=False, capped=True))
         if limit is None or len(started) < limit:                  # the same count as _over_budget, from one snapshot
             said.discard(role)
             return False
@@ -579,9 +580,29 @@ class HQ:
 
     def _claude_paused(self, role):
         """True while the Claude login this role's model runs on is out of its usage window (the gate saw a 429)."""
+        if self._usage_waits.get(role, 0) > time.time():
+            return True
         rc = self.cfg["roles"].get(role) or {}
         sandbox = self._sandbox
         return bool(rc.get("harness") == "claude" and sandbox is not None and sandbox.gate.claude_paused(rc.get("model")))
+
+    USAGE_WAIT_S = 900
+
+    def _note_usage_limit(self, role, model):
+        """A run of `role` on `model` ended on a Claude 429. When the gate has paused the login that model runs on, the
+        gate already routes around it (or waits); otherwise (no sandbox, an API key, or a 429 the gate didn't see) the
+        role waits 15 minutes here, so the next tick doesn't use up its daily runs on the same 429. Only the role
+        waits: no login is paused for it, and a pause of some other login doesn't count."""
+        gate = self._sandbox.gate if self._sandbox is not None else None
+        now = time.time()
+        login = "opus" if "opus" in (model or "").lower() and gate and gate.env.get("CLAUDE_CODE_OAUTH_TOKEN_OPUS") else "main"
+        if gate is None or gate.claude_pauses.get(login, 0) <= now:
+            self._usage_waits[role] = now + self.USAGE_WAIT_S
+
+    def _usage_limited(self, role):
+        """The turn this thread just ran ended on a Claude 429, or the login is still paused: a wait, not a failure.
+        The run's own 429 counts even when the gate missed it or another login was free when HQ looked."""
+        return getattr(self._local, "usage_limited", False) or self._claude_paused(role)
 
     def _may_start(self, t, started):
         """With build.one_at_a_time, a product's next ticket waits until the previous one has shipped. Design work and
@@ -692,6 +713,7 @@ class HQ:
     def _invoke(self, role, system, prompt, cwd, kind, subject, add_dirs=(), rc=None):
         """Run the role's model, then its fallback model if the first one fails."""
         rc = rc or self.cfg["roles"][role]
+        self._local.usage_limited = False
         tag = f"{'T' if kind == 'ticket' else 'P'}-{subject['id']}"
         outputs = Path(cwd) / ".dmi"
         names = ("plan.md", "brief.md", "ux.md", "design.md", "tickets.json")
@@ -722,7 +744,7 @@ class HQ:
                     self.say(f"!! {tag} {role} left links out of its workspace; removed: {', '.join(gone[:5])}")
             # Pipeline agents write .dmi/result.json; chat replies come back as their final text.
             result = harness.parse_reply(out.text) if kind == "chat" else self._read_result(cwd)
-            self.board.finish_run(run_id, out.exit_code == 0 and result is not None, out.cost_usd)
+            self.board.finish_run(run_id, out.exit_code == 0 and result is not None, out.cost_usd, out.usage_limited)
             return out, result, log
 
         for model in [rc["model"], rc.get("fallback")]:
@@ -734,7 +756,12 @@ class HQ:
                 self.say(f"{tag} {role} finished without its result file; asking once more for just the file")
                 out, result, log = attempt(model, self._missing_result_prompt(prompt, out.text), fresh=False)
             if out.exit_code == 0 and result is not None:
+                self._local.usage_limited = False
                 return result
+            if out.usage_limited:
+                self._local.usage_limited = True
+                if kind != "chat":                # a chat may run on another model than the role's pipeline work
+                    self._note_usage_limit(role, model)
             self.say(f"{role} on {model} failed (exit {out.exit_code}); log: {log}")
         return None
 
@@ -777,7 +804,7 @@ class HQ:
         separate, per-member cap, so chatting never starves the pipeline (or the other way round)."""
         limit = (self.cfg["chat"].get("max_replies_per_day") if chat
                  else self.cfg["roles"][role].get("max_runs_per_day"))
-        return limit is not None and len(self.board.runs_since(time.time() - 86400, role, chat=chat)) >= limit
+        return limit is not None and len(self.board.runs_since(time.time() - 86400, role, chat=chat, capped=True)) >= limit
 
     def _max_rounds(self, product=None):
         return (product or {}).get("max_rounds") or policy.max_rounds(self.cfg)
@@ -814,7 +841,7 @@ class HQ:
             finally:
                 self._notify(role, None)
             if result is None:
-                if self._claude_paused(role):        # out of its usage window, not a failure: it runs again after
+                if self._usage_limited(role):        # out of its usage window, not a failure: it runs again after
                     return self.say(f"T-{tid} {role}: Claude usage limit reached; it runs again when the limit resets")
                 return self._ticket_failed(t, role, "run produced no valid .dmi/result.json")
             if result.get("status") == "needs_pm":
@@ -2283,7 +2310,7 @@ class HQ:
             finally:
                 self._notify(role, None)
             if result is None:
-                if self._claude_paused(role):
+                if self._usage_limited(role):
                     return self.say(f"{self.board.pref(p['id'])} {role}: Claude usage limit reached; it runs again "
                                     "when the limit resets")
                 return self._product_failed(p, role, "run produced no valid .dmi/result.json")

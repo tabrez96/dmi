@@ -67,6 +67,76 @@ def test_a_run_that_forgets_its_result_file_is_asked_once_for_just_the_file(hq, 
     assert hq.board.get(tid)["state"] == policy.SHIPPED and hq.board.get(tid)["attempts"] == 0
 
 
+def test_a_run_cut_off_by_a_claude_usage_limit_waits_instead_of_failing(hq, monkeypatch):
+    real = hq_module.harness.run
+    engineer_runs = []
+
+    def run(harness_name, model, role_cfg, system, prompt, cwd, log, role=None, subject=None, add_dirs=()):
+        if role == "engineer":
+            engineer_runs.append(model)
+            if len(engineer_runs) == 1:                # Claude answered 429
+                return hq_module.harness.RunOutcome(exit_code=1, cost_usd=0.0, usage_limited=True)
+        return real(harness_name, model, role_cfg, system, prompt, cwd, log, role, subject, add_dirs)
+    monkeypatch.setattr(hq_module.harness, "run", run)
+    tid = hq.board.create("Add the export")
+    drain(hq)
+    assert len(engineer_runs) == 1 and hq.board.get(tid)["attempts"] == 0     # not a failure, and no retry right away
+    assert hq._claude_paused("engineer") and not hq._claude_paused("planner")   # only that role waits
+    hq._usage_waits["engineer"] = 0                                             # the 15 minutes are up
+    drain(hq)
+    assert len(engineer_runs) == 2 and hq.board.get(tid)["state"] == policy.SHIPPED
+
+
+def test_a_429_the_gate_missed_waits_even_while_another_login_is_paused(hq):
+    from types import SimpleNamespace
+    later = time.time() + 600
+    gate = SimpleNamespace(env={"CLAUDE_CODE_OAUTH_TOKEN_OPUS": "set"}, claude_pauses={"opus": later},
+                           claude_paused=lambda model: 0)
+    hq._sandbox = SimpleNamespace(gate=gate)
+    hq._note_usage_limit("engineer", "claude-sonnet-5-5")          # main isn't paused: the gate missed this one
+    assert hq._usage_waits.get("engineer", 0) > time.time()
+    gate.claude_pauses = {"main": later}                            # the gate saw it and routes Sonnet around it
+    hq._note_usage_limit("planner", "claude-sonnet-5-5")
+    assert "planner" not in hq._usage_waits
+
+
+def test_a_usage_limited_run_doesnt_use_up_the_roles_daily_runs(hq, monkeypatch):
+    real = hq_module.harness.run
+    engineer_runs = []
+
+    def run(harness_name, model, role_cfg, system, prompt, cwd, log, role=None, subject=None, add_dirs=()):
+        if role == "engineer":
+            engineer_runs.append(model)
+            if len(engineer_runs) == 1:
+                return hq_module.harness.RunOutcome(exit_code=1, cost_usd=0.0, usage_limited=True)
+        return real(harness_name, model, role_cfg, system, prompt, cwd, log, role, subject, add_dirs)
+    monkeypatch.setattr(hq_module.harness, "run", run)
+    hq.cfg["roles"]["engineer"]["max_runs_per_day"] = 1
+    tid = hq.board.create("Add the export")
+    drain(hq)
+    hq._usage_waits["engineer"] = 0                                 # the wait is over: the 429 used no run
+    drain(hq)
+    assert len(engineer_runs) == 2 and hq.board.get(tid)["state"] == policy.SHIPPED
+
+
+def test_a_chat_429_doesnt_hold_up_the_roles_pipeline_work(hq):
+    hq._local.usage_limited = False
+    out = hq_module.harness.RunOutcome(exit_code=1, cost_usd=0.0, usage_limited=True)
+    hq_module.harness.run, real = (lambda *args, **kwargs: out), hq_module.harness.run
+    try:
+        hq._invoke("manager", "", "hi", str(hq.root), "chat", {"id": 0, "title": "chat"})
+    finally:
+        hq_module.harness.run = real
+    assert "manager" not in hq._usage_waits
+
+
+def test_a_claude_429_reply_is_read_as_a_usage_limit():
+    limited = json.dumps({"is_error": True, "api_error_status": 429, "result": "API Error: Request rejected (429)"})
+    assert hq_module.harness._usage_limited("claude", limited)
+    assert not hq_module.harness._usage_limited("claude", json.dumps({"is_error": True, "api_error_status": 500}))
+    assert not hq_module.harness._usage_limited("pi", limited)
+
+
 def test_no_repair_run_once_the_role_is_out_of_daily_runs(hq, monkeypatch):
     runs = []
 
