@@ -245,7 +245,8 @@ class Sandbox:
                 if noise:
                     log.write("\n--- stderr ---\n" + "\n".join(noise) + "\n")
             return harness.RunOutcome(exit_code=p.returncode, cost_usd=harness._cost(harness_name, p.stdout),
-                                      text=harness._text(harness_name, p.stdout))
+                                      text=harness._text(harness_name, p.stdout),
+                                      usage_limited=harness._usage_limited(harness_name, p.stdout))
         finally:
             try:
                 # `--rm` removes a run that ended normally; one that failed to boot or crashed can leave its VM running

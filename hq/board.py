@@ -120,7 +120,8 @@ CREATE TABLE IF NOT EXISTS runs (
     ended     REAL,
     ok        INTEGER,
     cost_usd  REAL,
-    log_path  TEXT
+    log_path  TEXT,
+    usage_limited INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS proposals (
     id         INTEGER PRIMARY KEY,           -- work an agent suggested in chat; the PM confirms
@@ -493,11 +494,11 @@ class Board:
                 (subject, subject_id, role, harness, model, time.time(), str(log_path)),
             ).lastrowid
 
-    def finish_run(self, run_id, ok, cost_usd=None):
+    def finish_run(self, run_id, ok, cost_usd=None, usage_limited=False):
         now = time.time()
         with self._conn() as conn:
-            conn.execute("UPDATE runs SET ended = ?, ok = ?, cost_usd = ? WHERE id = ?",
-                      (now, int(ok), cost_usd, run_id))
+            conn.execute("UPDATE runs SET ended = ?, ok = ?, cost_usd = ?, usage_limited = ? WHERE id = ?",
+                      (now, int(ok), cost_usd, int(usage_limited), run_id))
             row = conn.execute("SELECT role, model, started, subject, subject_id FROM runs WHERE id = ?",
                                (run_id,)).fetchone()
         if row:
@@ -511,9 +512,12 @@ class Board:
         with self._conn() as conn:
             return conn.execute("UPDATE runs SET ended = ?, ok = 0 WHERE ended IS NULL", (now,)).rowcount
 
-    def runs_since(self, since_ts, role=None, chat=None):
-        """Runs since a time; chat=True/False keeps only chat replies / only pipeline work."""
+    def runs_since(self, since_ts, role=None, chat=None, capped=False):
+        """Runs since a time; chat=True/False keeps only chat replies / only pipeline work. capped=True leaves out runs
+        a Claude usage limit cut off: they did no work, so they don't count against a role's daily runs."""
         query, args = "SELECT * FROM runs WHERE started >= ?", [since_ts]
+        if capped:
+            query += " AND NOT COALESCE(usage_limited, 0)"
         if role:
             query += " AND role = ?"
             args.append(role)
