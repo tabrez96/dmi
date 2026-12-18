@@ -865,10 +865,25 @@ class HQ:
             return self._ticket_failed(t, "planner", f"a split only while planning, not in {t['state']}")
         if len(parts) < 2:
             return self._ticket_failed(t, "planner", "status split needs `tickets`: two or more, in build order")
-        worktree = Path(t["worktree"]) if t["worktree"] else None
-        if t.get("pr_number") or (worktree and worktree.exists() and gitops.commits_ahead(worktree) > 0):
-            return self._ticket_failed(t, "planner", "the branch already has built work, so it can't be split now; "
+        if t.get("pr_number"):           # a published pull request could still be merged whole, ahead of the parts
+            return self._ticket_failed(t, "planner", "the ticket already has a pull request, so it can't be split now; "
                                        "answer the question instead")
+        # Code already built for the whole ticket (uncommitted edits too) is kept for the later parts at a ref of its
+        # own per split, and the first part takes out of its branch what isn't its own: its pull request carries only
+        # part 1.
+        worktree = Path(t["worktree"]) if t["worktree"] else None
+        built = None
+        if worktree and worktree.exists():
+            gitops.commit_all(worktree, "Work in progress before the split")   # False when nothing is pending
+        if worktree and worktree.exists() and gitops.commits_ahead(worktree) > 0:
+            built = gitops.git(worktree, "rev-parse", "HEAD").stdout.strip()
+            gitops.git(self.repo_for(t), "update-ref", f"refs/dmi/split/T-{t['id']}-{built[:12]}", built)
+        # A part split again before any code of its own passes on the snapshot an earlier split pointed it to
+        inherited = re.search(r"is kept at commit ([0-9a-f]{12})", t["description"] or "")
+        snapshot = built[:12] if built else (inherited[1] if inherited else None)
+        kept = (f"\n\nCode for this part may already exist: it was written for the whole ticket before the split, and "
+                f"is kept at commit {snapshot} (`git diff {gitops.DEV}...{snapshot}`, `git show {snapshot}:<path>`). "
+                "Reuse what fits.") if snapshot else ""
 
         def text_of(part):
             criteria = part.get("acceptance_criteria") or []
@@ -876,15 +891,18 @@ class HQ:
                 "\n\nAcceptance criteria:\n" + "\n".join(f"- {c}" for c in criteria) if criteria else "")
         if t["worktree"] and Path(t["worktree"]).exists():   # edits made before the question may belong to a later part
             gitops.discard_changes(Path(t["worktree"]))
+        trim = ("\n\nThis branch already holds code written for the whole ticket. Take out of it everything that belongs "
+                f"to the later parts (it is kept at commit {built[:12]} for them), so this pull request is only part 1."
+                if built else kept)
         later = [{"title": part["title"][:200], "ui": bool(part.get("ui", t["ui"])),
-                  "description": f"{text_of(part)}\n\n(Part {number} of {len(parts)}, split from T-{t['id']} by the planner.)"}
+                  "description": f"{text_of(part)}{kept}\n\n(Part {number} of {len(parts)}, split from T-{t['id']} by the planner.)"}
                  for number, part in enumerate(parts[1:], 2)]
         # One transaction: the other parts, what waited for the whole ticket, and the ticket narrowed to part 1 (which
         # gets a plan of its own) land together, so a stop halfway can't leave parts filed for a ticket still whole
         made = self.board.split(t["id"], later, actor="planner",
                                 to_state=policy.APPROVED if t["state"] == policy.CLARIFYING else None,   # back to planning
                                 title=parts[0]["title"][:200], ui=int(bool(parts[0].get("ui", t["ui"]))),
-                                description=f"{text_of(parts[0])}\n\n(Part 1 of {len(parts)}, split by the planner.)",
+                                description=f"{text_of(parts[0])}{trim}\n\n(Part 1 of {len(parts)}, split by the planner.)",
                                 plan=None, asked=None, clarify_rounds=0)
         why = (result.get("message") or "").strip()
         listing = "\n".join([f"1. T-{t['id']} (this ticket): {parts[0]['title']}"] +

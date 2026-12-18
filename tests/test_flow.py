@@ -1139,7 +1139,42 @@ def test_work_added_while_waiting_to_launch_is_built_first(hq):
     assert hq.board.product(pid)["state"] == policy.BUILDING
 
 
-def test_a_ticket_with_work_on_its_branch_is_not_split(hq):
+def test_a_split_keeps_the_code_already_built_for_the_later_parts(hq):
+    tid = hq.board.create("Export", "", policy.APPROVED, actor="architect")
+    repo = hq.repo_for(hq.board.get(tid))
+    _, worktree = gitops.ensure_worktree(repo, hq.workdir / repo.name, tid)
+    (worktree / "export.py").write_text("both parts\n")
+    gitops.commit_all(worktree, "whole ticket")
+    (worktree / "page.py").write_text("not committed yet\n")
+    hq.board.update(tid, worktree=str(worktree))
+    hq._split_ticket(hq.board.get(tid), {"tickets": [{"title": "Export data"}, {"title": "Export page"}]})
+    first, [second] = hq.board.get(tid), [t for t in hq.board.list(None) if t["id"] != tid]
+    [ref] = gitops.git(repo, "for-each-ref", "--format=%(refname)", f"refs/dmi/split/T-{tid}-*").stdout.split()
+    built = gitops.git(repo, "rev-parse", ref).stdout.strip()
+    assert first["title"] == "Export data" and "Take out of it" in first["description"]
+    assert built[:12] in second["description"] and ref.endswith(built[:12])
+    assert gitops.git(repo, "show", f"{built}:page.py").stdout == "not committed yet\n"
+
+
+def test_a_split_keeps_edits_never_committed(hq):
+    tid = hq.board.create("Export", "", policy.APPROVED, actor="architect")
+    repo = hq.repo_for(hq.board.get(tid))
+    _, worktree = gitops.ensure_worktree(repo, hq.workdir / repo.name, tid)
+    (worktree / "export.py").write_text("asked a question first\n")
+    hq.board.update(tid, worktree=str(worktree))
+    hq._split_ticket(hq.board.get(tid), {"tickets": [{"title": "Export data"}, {"title": "Export page"}]})
+    [ref] = gitops.git(repo, "for-each-ref", "--format=%(refname)", f"refs/dmi/split/T-{tid}-*").stdout.split()
+    assert gitops.git(repo, "show", f"{ref}:export.py").stdout == "asked a question first\n"
+
+
+def test_a_part_split_again_keeps_the_earlier_snapshot(hq):
+    tid = hq.board.create("Export page", "Page.\n\nCode for this part may already exist: ... is kept at commit "
+                          "0123456789ab (...).", policy.APPROVED, actor="architect")
+    hq._split_ticket(hq.board.get(tid), {"tickets": [{"title": "Export form"}, {"title": "Export list"}]})
+    assert all("kept at commit 0123456789ab" in t["description"] for t in hq.board.list(None))
+
+
+def test_a_ticket_with_a_pull_request_is_not_split(hq):
     tid = hq.board.create("Export", "", policy.APPROVED, actor="architect")
     hq.board.update(tid, pr_number=4)
     hq._split_ticket(hq.board.get(tid), {"tickets": [{"title": "Export data"}, {"title": "Export page"}]})
