@@ -313,6 +313,25 @@ class HQBot(Places, MemberMixin, discord.Client):
                 who = "Pam draws it next" if designer else "Jim plans it next"
                 await interaction.followup.send(f"T-{tid} created on {refs.product_ref(prod)}. {who}.", ephemeral=True)
 
+        async def set_paused(interaction: discord.Interaction, product: str, pausing: bool):
+            if await pm_only(interaction):
+                try:
+                    prod = hq.board.product(product_id(product))
+                except (KeyError, ValueError, TypeError) as e:
+                    return await interaction.response.send_message(
+                        f"Couldn't do that: {e.args[0] if e.args else e}", ephemeral=True)
+                hq.set_paused(prod, pausing)
+                state = "paused: no new agent turns until /resume" if pausing else "running again"
+                await interaction.response.send_message(f"{refs.product_ref(prod)} is {state}.", ephemeral=True)
+
+        @tree.command(name="pause", description="Pause development of a product")
+        async def pause_cmd(interaction: discord.Interaction, product: str):
+            await set_paused(interaction, product, True)
+
+        @tree.command(name="resume", description="Resume development of a product")
+        async def resume_cmd(interaction: discord.Interaction, product: str):
+            await set_paused(interaction, product, False)
+
         @tree.command(name="digest", description="What happened in the last 24h, and what needs you")
         async def digest_cmd(interaction: discord.Interaction, hours: int = 24):
             if not await pm_only(interaction):

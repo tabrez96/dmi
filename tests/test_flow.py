@@ -1427,3 +1427,17 @@ def test_a_later_hq_pull_request_doesnt_stop_a_product_already_building(hq):
     hq.board.update_product(pid, state=policy.BUILDING, setup_prs=json.dumps({"prs": {"hq": 29}, "done": False}))
     tid = hq.board.create("Snooze", "", policy.APPROVED, actor="pm", product_id=pid)
     assert hq._ticket_due("planner", hq.board.get(tid))
+
+
+def test_a_paused_product_starts_no_agent_turns(hq):
+    pid = hq.board.create_product("Nudge")
+    hq.board.update_product(pid, slug="nudge")
+    gitops.init_product(hq.products_dir / "nudge")
+    tid = hq.board.create("Add export", "", policy.APPROVED, actor="pm", product_id=pid)
+    hq.set_paused(hq.board.product(pid), True)
+    assert hq.tick() == 0 and hq.board.get(tid)["state"] == policy.APPROVED
+    hq.ticket_turn("planner", tid)                      # a turn queued before the pause doesn't start either
+    assert hq.board.get(tid)["state"] == policy.APPROVED and not hq.board.get(tid)["plan"]
+    hq.set_paused(hq.board.product(pid), False)
+    hq.tick()
+    assert hq.board.get(tid)["plan"]                    # resumed: the planner really ran

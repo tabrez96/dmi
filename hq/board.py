@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS products (
     ci_cursor    INTEGER NOT NULL DEFAULT 0, -- id of the last failed develop build HQ has acted on
     ci_cursors   TEXT NOT NULL DEFAULT '{}',  -- JSON {workflow: id of its newest develop run HQ has seen}
     tickets_made INTEGER NOT NULL DEFAULT 1,  -- 0 while the approved plan's tickets are being filed
+    paused       INTEGER NOT NULL DEFAULT 0,  -- 1: no new agent turns for this product (/pause, /resume)
     canvas_url   TEXT,                       -- the Claude Design canvas (artifact) PM reviews the screens in
     checklist_msg_id TEXT,                   -- the "what's next" message in that channel (edited as stages complete)
     claimed_by   TEXT,
