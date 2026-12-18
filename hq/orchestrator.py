@@ -261,6 +261,8 @@ class HQ:
         repo = self.products_dir / p["slug"]
         if not self._on_github(p):
             return gitops.commit_main(repo, message, author)
+        if self._setup_queued(p):
+            return self._join_setup(p, repo, message, author)
         patch = gitops.take_changes(repo)        # the checkout is back to exactly what GitHub's develop has
         if not patch:
             return False
@@ -1282,6 +1284,29 @@ class HQ:
         self.board.post("product", p["id"], "hq", f"{opening}Review and merge this pull request: {link}.{later} "
                         "Nothing is built until the setup pull requests are merged.", kind="status")
 
+    def _setup_queued(self, p):
+        """A setup pull request is still waiting to open: local develop is ahead of GitHub on purpose until then."""
+        try:
+            return bool(json.loads(p.get("setup_prs") or "{}").get("queue"))
+        except ValueError:
+            return False
+
+    def _join_setup(self, p, repo, message, author):
+        """HQ's own change while a setup pull request is still queued. A pull request of its own would start from local
+        develop and carry every unpublished setup commit with it (a copy of the setup PRs), so the change is committed
+        to local develop instead and joins the last queued setup pull request, which opens with it."""
+        committed = gitops.commit_main(repo, message, author)
+        self._setup_tip_to_head(p, json.loads(p["setup_prs"]))
+        return committed
+
+    def _setup_tip_to_head(self, p, setup):
+        """The last queued setup pull request ends at local develop's HEAD, HQ's joined changes included. Checked again
+        before it opens, so a stop between a join's commit and its save can't leave the change out."""
+        head = gitops.git(self.products_dir / p["slug"], "rev-parse", "HEAD").stdout.strip()
+        if setup["queue"][-1]["tip"] != head:
+            setup["queue"][-1]["tip"] = head
+            self.board.update_product(p["id"], setup_prs=json.dumps(setup))
+
     def _setup_pending(self, p):
         try:
             d = json.loads(p.get("setup_prs") or "{}")
@@ -1308,6 +1333,7 @@ class HQ:
                 self._hq_ticket(p)                  # an HQ pull request from before they were tickets
             states = {k: self.github.pr_state(slug, n) for k, n in d["prs"].items()}
             if all(v == "merged" for v in states.values()) and d.get("queue"):
+                self._setup_tip_to_head(p, d)
                 self._open_next_setup_pr(p, d)
                 return
             if all(v == "merged" for v in states.values()):
