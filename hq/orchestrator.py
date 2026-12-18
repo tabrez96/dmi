@@ -488,17 +488,19 @@ class HQ:
         started = set()   # products that already got a ticket this pass (build.one_at_a_time)
         for t in self.board.list([policy.APPROVED]):
             if (t.get("builder") == "designer" and self.board.deps_shipped(t) and not self._setup_waits(t)
-                    and self._may_start(t, started)):
+                    and not self._is_paused(t.get("product_id")) and self._may_start(t, started)):
                 self.board.transition(t["id"], policy.READY_FOR_DEV, "hq", "design work: the designer builds it, no plan needed")
         for role, state in policy.PICKUP:
             if self._claude_paused(role) or self._waiting_for_runs(role):
                 continue
             for t in self.board.list([state]):
-                if self._ticket_due(role, t):
+                if self._ticket_due(role, t) and not self._is_paused(t.get("product_id")):
                     if state == policy.APPROVED and not self._may_start(t, started):
                         continue
                     jobs.append((self.ticket_turn, role, t["id"]))
         for p in self.board.products([policy.DISCOVERING, policy.UX_DESIGNING, policy.DESIGNING]):
+            if self._is_paused(p["id"]):
+                continue
             if not (self._claude_paused(self._speaker(p)) or self._waiting_for_runs(self._speaker(p))):
                 jobs.append((self.product_turn, self._speaker(p), p["id"]))
         if self._discovery_due():
@@ -520,6 +522,14 @@ class HQ:
             self._pool.submit(self._run_job, key, fn, role, rid)
             started += 1
         return started
+
+    def _is_paused(self, product_id):
+        """A paused product (`/pause` in Discord) starts no new agent turns: what is running finishes, and the board
+        keeps everything where it is until `/resume`."""
+        return bool(product_id) and bool(self.board.product(product_id)["paused"])
+
+    def set_paused(self, product, paused):
+        self.board.update_product(product["id"], paused=int(paused))
 
     def _run_job(self, key, fn, role, rid):
         try:
@@ -822,6 +832,8 @@ class HQ:
             t = self.board.get(tid)
             if not self._ticket_due(role, t):
                 return  # someone moved it since we listed it
+            if self._is_paused(t.get("product_id")):
+                return  # paused after this turn was queued
             if self._over_budget(role):
                 return                     # it waits where it is (see _waiting_for_runs)
             repo = self.repo_for(t)
@@ -1576,8 +1588,8 @@ class HQ:
         or the planner skipped them all), and CodeRabbit's merge risk for it is low (or it gave none). Comments left
         after the review-round limit don't stop a low-risk PR (CodeRabbit must say low); a moderate or high risk waits for
         the owner. `github.auto_merge: false` turns this off; Ship it still works either way."""
-        if t["state"] != policy.READY_TO_SHIP or not self._merges_itself(t):
-            return
+        if t["state"] != policy.READY_TO_SHIP or not self._merges_itself(t) or self._is_paused(t.get("product_id")):
+            return                                                  # paused: nothing ships itself until /resume
         left = self._left_for_owner(t["id"])
         try:
             head = self.github.pr_head(slug, t["pr_number"])
@@ -1596,8 +1608,8 @@ class HQ:
             return                                                  # every workflow on this commit must pass (none: no CI)
         if not self._risk_is_low(t, slug, head, rating_required=left):
             return
-        if self.board.get(t["id"])["state"] != policy.READY_TO_SHIP:
-            return                                                  # the owner sent it back meanwhile
+        if self.board.get(t["id"])["state"] != policy.READY_TO_SHIP or self._is_paused(t.get("product_id")):
+            return                                                  # the owner sent it back or paused meanwhile
         self.board.post("ticket", t["id"], "manager", f"I'm merging PR #{t['pr_number']}: the build is green and " +
                         ("CodeRabbit rates the merge risk low, though some of its comments are left."
                          if left else "CodeRabbit's review left nothing worth fixing."), kind="status")
@@ -2333,7 +2345,7 @@ class HQ:
             return
         try:
             p = self.board.product(pid)
-            if self._speaker(p) != role:
+            if self._speaker(p) != role or p["paused"]:      # paused: after this turn was queued
                 return
             if self._over_budget(role):
                 return                     # it waits where it is (see _waiting_for_runs)
