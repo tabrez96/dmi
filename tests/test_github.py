@@ -1618,3 +1618,17 @@ def test_a_merged_pr_whose_new_work_hq_cant_replay_keeps_it_for_the_retry(gh_hq,
     drain(hq)
     ticket = hq.board.get(tid)
     assert ticket["state"] == policy.BLOCKED and ticket["pr_number"] == 1     # the retry replays from PR #1 again
+
+
+def test_hqs_own_change_during_setup_joins_the_queued_setup_pr(gh_hq):
+    hq, pid, _bare = gh_hq
+    repo = hq.products_dir / "cadence"
+    tip = gitops.git(repo, "rev-parse", "HEAD").stdout.strip()
+    setup = {"prs": {"readme": 1}, "urls": {}, "queue": [{"key": "design", "base": tip, "tip": tip, "title": "design",
+                                                          "body": ""}], "done": False}
+    hq.board.update_product(pid, setup_prs=json.dumps(setup))
+    (repo / "CLAUDE.md").write_text("# Cadence\n")
+    assert hq._hq_commit(hq.board.product(pid), "docs: CLAUDE.md for the crew")
+    assert not hq.github.prs and not [t for t in hq.board.list(product_id=pid) if t["branch"] == gitops.HQ_BRANCH]
+    head = gitops.git(repo, "rev-parse", "HEAD").stdout.strip()
+    assert head != tip and json.loads(hq.board.product(pid)["setup_prs"])["queue"][-1]["tip"] == head
