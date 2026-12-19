@@ -24,6 +24,7 @@ def run(role, subject, prompt, cwd, log_path):
       [ask-designer]  engineer asks the designer once   [ux-fail]  designer fails the UI review
       [cr-skip]   planner skips every CodeRabbit comment (default: fixes the first, skips the rest)
       [ux-concern]    architect pushes back on the UX once   [ux-stubborn]  ...and never stops
+      [e2e-fail]  the tester finds a bug on the test instance
     """
     out = cwd / ".dmi"
     out.mkdir(exist_ok=True)
@@ -182,6 +183,13 @@ def run(role, subject, prompt, cwd, log_path):
         result.update(verdict="fail" if failing else "pass",
                       repeated="[qa-repeat]" in tag and "verdict=fail" in prompt,
                       report="Feature file missing behaviour." if failing else "All criteria met.")
+    elif role == "tester":
+        failing = "[e2e-fail]" in tag
+        (out / "e2e").mkdir(exist_ok=True)
+        (out / "e2e" / "home.png").write_bytes(b"\x89PNG fake")
+        result.update(verdict="fail" if failing else "pass", report="Home: PASS" + ("\nSave: FAIL" if failing else ""),
+                      screenshots=[".dmi/e2e/home.png"],
+                      bugs=[{"title": "Save does nothing", "description": "Tap Save: nothing happens."}] if failing else [])
     (out / "result.json").write_text(json.dumps(result))
     log_path.write_text(f"[fake {role}] {result}\n", encoding="utf-8")
     return RunOutcome(exit_code=0, cost_usd=0.0)
