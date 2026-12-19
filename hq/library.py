@@ -134,6 +134,18 @@ PAGE_TEMPLATE = """# <Name>
 <1-2 sentences or up to 3 bullets: the kind of people it's made for.>
 """
 
+GUIDE_FILE = "guide.md"    # design/guide.md: setting the product up and using it, step by step, in this template
+GUIDE_TEMPLATE = """# <Name>: guide
+
+## Getting started
+<3-6 numbered steps for the first time: where to get it (a website, an app store), signing up, and any setup before
+it's useful. Name the screen each step happens on in brackets, e.g. (S01).>
+
+## How to use it
+<The 2-3 main things people do with it: for each, a bold line saying the task, then numbered steps naming the
+screens, e.g. (S02).>
+"""
+
 
 def copy_sources(from_repo, to_repo, overwrite=False, folders=None, removed=()):
     """Copy the screens' HTML sources (kept out of git, so a ticket's checkout doesn't have them) from one checkout to
@@ -292,7 +304,25 @@ def brand_problems(tree):
     return errors
 
 
-def validate_tree(tree, screens=True):
+def guide_problems(tree, retired=()):
+    """The guide must be there, in its template, and name only screens the design still has (`retired`: screens this
+    revision takes out, still in the workspace until ingest moves them): it changes with them."""
+    guide = Path(tree) / GUIDE_FILE
+    text = guide.read_text() if guide.exists() else ""
+    if not text.strip():
+        return [f"{GUIDE_FILE} is missing or empty: write the guide (setting it up, then using it), as in your charter"]
+    errors = [f"{GUIDE_FILE} needs a '## {heading}' section" for heading in ("Getting started", "How to use it")
+              if not re.search(rf"^##[ \t]+{heading}[ \t]*$", text, re.MULTILINE | re.IGNORECASE)]
+    live = {match.group(1) for folder in (Path(tree) / "screens").glob("*")
+            if folder.is_dir() and (match := ID_RE.match(folder.name))} - {str(sid).strip().upper() for sid in retired}
+    gone = sorted({ref.upper() for ref in re.findall(r"\b(S\d{2,3})\b", text, re.IGNORECASE)} - live)
+    if gone:
+        errors.append(f"{GUIDE_FILE} names screens the design doesn't have (any more): {', '.join(gone)}. "
+                      "Update its steps to the screens as they are now")
+    return errors
+
+
+def validate_tree(tree, screens=True, retired=()):
     """Problems with a designer's `design/` workspace (empty list = fine). `screens=False` checks only the logo and the
     UX spec: a design ticket works in a git checkout, where screens carry their screenshots and specs but not their
     source HTML (that stays in the designer's workspace), so they can't be checked there."""
@@ -300,6 +330,7 @@ def validate_tree(tree, screens=True):
     errors += brand_problems(tree)
     if not (tree / "ux.md").exists() or not (tree / "ux.md").read_text().strip():
         errors.append("ux.md is missing or empty")
+    errors += guide_problems(tree, retired)
     if not screens:
         return errors
     seen = {}
@@ -341,7 +372,7 @@ def ingest(src, repo, retire=()):
     src, dest = Path(src), design_dir(repo)
     base = dest / "screens"
     base.mkdir(parents=True, exist_ok=True)
-    result = {"new": [], "changed": [], "retired": [], "ux_changed": False, "brand_changed": False}
+    result = {"new": [], "changed": [], "retired": [], "ux_changed": False, "brand_changed": False, "pages": []}
     if (src / "brand").is_dir():
         for svg in sorted((src / "brand").glob("*.svg")):
             if not same_file(svg, dest / "brand" / svg.name):
@@ -352,6 +383,10 @@ def ingest(src, repo, retire=()):
     if (src / "ux.md").exists() and not same_file(src / "ux.md", dest / "ux.md"):
         shutil.copy2(src / "ux.md", dest / "ux.md")
         result["ux_changed"] = True
+    for name in (PAGE_FILE, GUIDE_FILE):                  # the public page and the guide
+        if (src / name).exists() and not same_file(src / name, dest / name):
+            shutil.copy2(src / name, dest / name)
+            result["pages"].append(name)
     for folder in sorted((src / "screens").iterdir()) if (src / "screens").is_dir() else []:
         if not folder.is_dir() or folder.name == RETIRED or not ID_RE.match(folder.name):
             continue
