@@ -2886,10 +2886,10 @@ class HQ:
         if tickets and all(t["state"] in (policy.SHIPPED, policy.REJECTED) for t in tickets):
             p = self.board.product(pid)
             if p["state"] == policy.BUILDING:
-                self.board.transition_product(pid, policy.READY_TO_LAUNCH)
                 done = sum(t["state"] == policy.SHIPPED for t in tickets)
-                self._gate("product", pid, f"All tickets done ({done} shipped). Launch **{p['title']}**?",
-                           [{"id": "approve", "label": "Launch", "style": "success"}])
+                gate = self._launch_gate(p, done)        # first: a failed tag read leaves it building, checked again
+                self.board.transition_product(pid, policy.READY_TO_LAUNCH)
+                self._gate("product", pid, *gate)
 
     @staticmethod
     def _dependency_cycle(specs):
@@ -3143,7 +3143,8 @@ class HQ:
         else:
             fn = {"approve": self.approve_product, "reject": self.reject_product,
                   "guidance": self.say_product, "extra_round": self.extra_round, "brief_anyway": self.brief_anyway,
-                  "manager": self.ask_manager_product}[action]
+                  "manager": self.ask_manager_product,
+                  "launch_major": lambda pid, note: self.approve_product(pid, note, major=True)}[action]
         return fn(rid, text)
 
     # -- tickets --
@@ -3284,11 +3285,14 @@ class HQ:
 
     # -- products --
 
-    def approve_product(self, pid, note=None):
+    def approve_product(self, pid, note=None, major=False):
+        """`major`: a launch that releases a complete revamp as the next major version (v2), not an update (v1.1)."""
         p = self.board.product(pid)
         target = policy.product_approve_target(p["state"])
         if target is None:
             raise policy.IllegalTransition(f"nothing to approve: {refs.product_ref(p)} is {p['state']}")
+        if major and target != policy.LAUNCHED:
+            raise policy.IllegalTransition(f"{refs.product_ref(p)} isn't waiting to launch, so there is no version to pick")
         if target == policy.UX_DESIGNING and not (p["brief"] or "").strip():
             raise policy.IllegalTransition("there is no brief to approve yet; answer the analyst's questions first")
         if target in (policy.TICKET_REVIEW, policy.BUILDING) and not json.loads(p["tickets_json"] or "[]"):
@@ -3353,15 +3357,34 @@ class HQ:
         self.board.transition_product(pid, target)
         self._refresh_library(pid)                  # the README says "Released" before master is cut
         try:
-            tag = gitops.release(repo, url, self.github.git_env() if url else None)
+            tag = gitops.release(repo, url, self.github.git_env() if url else None, major=major)
         except gitops.GitError as e:          # nothing was released: the product is still waiting to launch
             self.board.update_product(pid, state=policy.READY_TO_LAUNCH)
             self._refresh_library(pid)
-            return self.board.post("product", pid, "hq", f"The launch didn't go through: master couldn't be released "
-                                   f"({e}). Nothing changed; fix that and approve the launch again.",
-                                   recipient="pm", kind="escalation")
+            self.board.post("product", pid, "hq", f"The launch didn't go through: master couldn't be released "
+                            f"({e}). Nothing changed; fix that and launch again.", recipient="pm", kind="escalation")
+            return self._gate("product", pid, *self._launch_gate(self.board.product(pid)))   # the buttons again
         where = f"`master` on GitHub is now at `{tag}`" if url else f"`master` is now at `{tag}`"
         self.board.post("product", pid, "hq", f"🚀 Launched. {where} (everything on `develop`).", kind="status")
+
+    def _launch_gate(self, p, done=None):
+        """The launch question. The first launch is v1; after that you pick: an update (v1.1, v1.2...) for changes, or
+        the next major version (v2) only for a complete revamp."""
+        repo = self.design_repo(p)
+        shipped = f" ({done} shipped)" if done is not None else ""
+        try:
+            latest = gitops.latest_release(repo) if repo and (repo / ".git").exists() else None
+            update, major = (gitops.next_release(repo), gitops.next_release(repo, major=True)) if latest else (None, None)
+        except gitops.GitError:               # tags unreadable: still ask, the release picks the number
+            return (f"All tickets done{shipped}. Launch **{p['title']}**?",
+                    [{"id": "approve", "label": "Launch", "style": "success"}])
+        if not latest:
+            return (f"All tickets done{shipped}. Launch **{p['title']}**?",
+                    [{"id": "approve", "label": "Launch v1", "style": "success"}])
+        return ((f"All tickets done{shipped}. **{p['title']}** is live as `{latest}`. Release these changes as an update "
+                 f"(`{update}`), or as `{major}` if they are a complete revamp?"),
+                [{"id": "approve", "label": f"Release {update} (update)", "style": "success"},
+                 {"id": "launch_major", "label": f"Release {major} (revamp)", "style": "secondary"}])
 
     def _update_design_pr(self, p):
         """A revised design goes into HQ's open pull request, if there is one, so it shows this version, not an old one.
@@ -3643,8 +3666,8 @@ class HQ:
                 policy.TICKET_REVIEW: ("Tickets drafted. Reply with comments, or approve to start building.",
                                        [{"id": "approve", "label": "Approve tickets & build", "style": "success"},
                                         {"id": "guidance", "label": "Reply…", "style": "secondary"}]),
-                policy.READY_TO_LAUNCH: (f"All tickets done. Launch **{p['title']}**?",
-                                         [{"id": "approve", "label": "Launch", "style": "success"}]),
+                # reads the release tags, so only for a product that is waiting to launch
+                **({policy.READY_TO_LAUNCH: self._launch_gate(p)} if p["state"] == policy.READY_TO_LAUNCH else {}),
                 policy.P_BLOCKED: ("Stuck and waiting on you.", _escalation_buttons(self.cfg, "product")),
             }
         else:

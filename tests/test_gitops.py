@@ -140,7 +140,10 @@ def test_a_forced_push_is_leased_to_what_github_has(repo, github, tmp_path):
 
 
 def test_each_launch_is_tagged_in_turn(repo):
-    assert gitops.release(repo) == "v1" and gitops.release(repo) == "v2"
+    assert gitops.latest_release(repo) is None                     # never launched
+    assert gitops.release(repo) == "v1" and gitops.release(repo) == "v1.1"         # an update is a minor version
+    assert gitops.release(repo, major=True) == "v2" and gitops.release(repo) == "v2.1"
+    assert gitops.latest_release(repo) == "v2.1"
     assert gitops.git(repo, "rev-parse", gitops.RELEASE).stdout == gitops.git(repo, "rev-parse", gitops.DEV).stdout
 
 
@@ -201,7 +204,8 @@ def test_a_merge_refuses_a_dirty_develop(repo, tmp_path):
 
 def test_a_release_tag_skips_past_gaps(repo):
     gitops.git(repo, "tag", "v3")
-    assert gitops.release(repo) == "v4"
+    gitops.git(repo, "tag", "v1.9")
+    assert gitops.release(repo) == "v3.1" and gitops.release(repo, major=True) == "v4"
 
 
 def test_a_failed_release_push_leaves_nothing_behind(repo, tmp_path):

@@ -359,6 +359,15 @@ def test_product_from_discovery_to_launch(hq):
     assert gitops.git(repo, "tag", "-l", "v1").stdout.strip()                 # the release tag
     assert gitops.git(repo, "rev-parse", "master").stdout == gitops.git(repo, "rev-parse", "develop").stdout
 
+    hq.board.update_product(pid, state=policy.READY_TO_LAUNCH)               # changes since: you pick the version
+    text, buttons = hq._launch_gate(hq.board.product(pid))
+    assert "live as `v1`" in text and [button["label"] for button in buttons] == [
+        "Release v1.1 (update)", "Release v2 (revamp)"]
+    hq.act("product", pid, "approve")
+    hq.board.update_product(pid, state=policy.READY_TO_LAUNCH)
+    hq.act("product", pid, "launch_major")
+    assert gitops.latest_release(repo) == "v2" and gitops.git(repo, "tag", "-l", "v1.1").stdout.strip()
+
 
 def test_two_products_get_separate_repos(hq):
     a, b = hq.discover("one"), hq.discover("two")

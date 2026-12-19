@@ -374,12 +374,42 @@ def migrate_branch(repo):
     return False
 
 
-def release(repo, url=None, env=None):
-    """Point master at develop (always a fast-forward: master only ever moves here) and tag the release v<n>.
-    Pushes master and the tag when `url` is given. Returns the tag."""
+def _released(repo):
+    """Every launch as (major, minor): `v1` is (1, 0), `v1.2` is (1, 2)."""
+    versions = []
+    for tag in git(repo, "tag", "--list", "v[0-9]*").stdout.split():
+        parts = tag[1:].split(".")
+        if len(parts) <= 2 and all(part.isdigit() for part in parts):
+            versions.append((int(parts[0]), int(parts[1]) if len(parts) == 2 else 0))
+    return versions
+
+
+def _tag(version):
+    major, minor = version
+    return f"v{major}.{minor}" if minor else f"v{major}"
+
+
+def latest_release(repo):
+    """The newest launch's tag (`v1.2`), or None if the product was never launched."""
+    released = _released(repo)
+    return _tag(max(released)) if released else None
+
+
+def next_release(repo, major=False):
+    """The tag the next launch gets: `v1` first; then an update is v1.1, v1.2..., and only a major revamp is v2.
+    Counted from the highest tag, so a gap (v1, v3) can't collide."""
+    released = _released(repo)
+    if not released:
+        return "v1"
+    newest_major, newest_minor = max(released)
+    return _tag((newest_major + 1, 0) if major else (newest_major, newest_minor + 1))
+
+
+def release(repo, url=None, env=None, major=False):
+    """Point master at develop (always a fast-forward: master only ever moves here) and tag the release (see
+    `next_release`). Pushes master and the tag when `url` is given. Returns the tag."""
     with _lock:
-        released = [int(tag[1:]) for tag in git(repo, "tag", "--list", "v[0-9]*").stdout.split() if tag[1:].isdigit()]
-        tag = f"v{max(released, default=0) + 1}"         # the highest plus one, so a gap (v1, v3) can't collide
+        tag = next_release(repo, major)
         before = git(repo, "rev-parse", "--verify", "--quiet", RELEASE, check=False).stdout.strip()
         if before and git(repo, "merge-base", "--is-ancestor", before, DEV, check=False).returncode != 0:
             raise GitError(f"{RELEASE} has commits that {DEV} doesn't, so releasing would drop them")
