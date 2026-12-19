@@ -311,14 +311,15 @@ class GitHub:
 
     def merge_risk(self, slug, number, bot):
         """CodeRabbit's merge risk for a PR, from its summary comment: ("low" | "moderate" | "high", the commit it
-        covers), or None when it gave none."""
+        covers), or None when it gave none. Its "Minimal" (below Low) counts as low."""
         for comment in sorted(self._list(f"/repos/{slug}/issues/{number}/comments?per_page=100"),
                               key=lambda each: each["created_at"], reverse=True):
             body = comment.get("body") or ""
             if (comment.get("user") or {}).get("login") != bot or not _RISK.search(body):
                 continue
             covered = _RISK_COVERS.search(body)
-            return _RISK.search(body).group(1).lower(), covered.group(1) if covered else ""
+            level = _RISK.search(body).group(1).lower()
+            return "low" if level == "minimal" else level, covered.group(1) if covered else ""
         return None
 
     def review_after(self, slug, number, bot, after=0):
@@ -394,7 +395,7 @@ def log_excerpt(text, limit=3500):
 
 HQ_MARK = "<!-- dmi -->"       # on everything HQ writes to a PR, so it never reads its own words as yours
 _SUMMARY = "auto-generated comment: summarize by coderabbit.ai"      # CodeRabbit's walkthrough comment
-_RISK = re.compile(r"\*\*Merge Risk:\*\* \*\*\W*(Low|Moderate|High)\*\*")
+_RISK = re.compile(r"\*\*Merge Risk:\*\* \*\*\W*(Minimal|Low|Moderate|High)\*\*")
 _RISK_COVERS = re.compile(r'"coveredCommitId":"([0-9a-f]+)"')
 _HELD_UP = re.compile(r"auto-generated comment: (?:rate limited|review in progress) by coderabbit\.ai")
 _OK_ONLY = re.compile(r"^\W*(lgtm|looks good( to me)?|ship it|merge( it)?|approved?|thanks?|thank you|👍|✅|:\+1:)\W*$", re.IGNORECASE)

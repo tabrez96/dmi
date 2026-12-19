@@ -63,5 +63,8 @@ def test_merge_risk_reads_the_level_and_the_commit_it_covers():
     client._list = lambda path: [{"user": {"login": bot}, "body": markup.replace("🟡 Moderate", "🟢 Low"),
                                   "created_at": "2026-11-01T00:00:00Z"}]
     assert client.merge_risk("me/app", 1, bot)[0] == "low"
+    client._list = lambda path: [{"user": {"login": bot}, "body": markup.replace("🟡 Moderate", "⚪ Minimal"),
+                                  "created_at": "2026-11-01T00:00:00Z"}]
+    assert client.merge_risk("me/app", 1, bot)[0] == "low"
     client._list = lambda path: [{"user": {"login": bot}, "body": "walkthrough", "created_at": "2026-11-01T00:00:00Z"}]
     assert client.merge_risk("me/app", 1, bot) is None
