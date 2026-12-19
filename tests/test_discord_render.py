@@ -30,7 +30,7 @@ def test_labels_use_crew_names():
 
 def test_render_badge_round_and_recipient():
     name, content, full = render(CFG, msg(verdict="fail", round=2, body="criterion 4 fails"))
-    assert name == "Dwight · QA"
+    assert name == "Dwight · Code Reviewer"
     assert content.splitlines()[0] == "❌ **FAIL** · round 2/3 → Darryl"
     assert full is None
     _, content, _ = render(CFG, msg(), mention=lambda role: "<@42>")

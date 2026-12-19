@@ -604,7 +604,7 @@ def test_chat_uses_read_only_tools_and_personality(hq, monkeypatch):
     hq.cfg["roles"]["qa"]["harness"] = "claude"
     rc_tools = hq.READ_ONLY["claude"]
     assert rc_tools == ["Read", "Grep", "Glob"]
-    assert "You are Dwight, Dunder Mifflin's QA" in seen["system"] and "Play it up" in seen["system"]
+    assert "You are Dwight, Dunder Mifflin's Code Reviewer" in seen["system"] and "Play it up" in seen["system"]
     assert hq.cfg["roles"]["qa"]["tools"] == ["Read", "Grep", "Glob", "Bash", "Write"]  # pipeline config untouched
 
 

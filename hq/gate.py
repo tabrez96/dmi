@@ -7,7 +7,8 @@ small proxy on the host, which holds the real secrets:
                         short-lived run token; the gate swaps in the real key.
   /tools/search?q=      Brave web search (only for runs granted `web`).
   /tools/fetch?url=     public web page as text (only `web`; private addresses refused).
-  CONNECT host:443      package registries (pypi, npm) for runs granted `packages`.
+  CONNECT host:443      package registries (pypi, npm) for runs granted `packages`, and the named sites a run is
+                        granted (the tester's browser reaches one test instance, nothing else).
 
 A run token is issued when HQ starts an agent VM and revoked when it exits. It
 only works for the providers/tools that run was granted, expires, and has a
@@ -52,6 +53,7 @@ class Grant:
     providers: set
     web: bool = False
     packages: bool = False
+    sites: frozenset = frozenset()     # hostnames this run may reach on 443 (a product's test instance)
     expires: float = 0.0
     max_requests: int = 600
     used: int = 0
@@ -134,10 +136,11 @@ class Gate:
 
     # -- tokens --
 
-    def issue(self, label, providers, web=False, packages=False, ttl=3600, max_requests=600):
+    def issue(self, label, providers, web=False, packages=False, ttl=3600, max_requests=600, sites=()):
         token = "dmi-run-" + secrets.token_urlsafe(24)
         with self._lock:
-            self.grants[token] = Grant(label, set(providers), web, packages, time.time() + ttl, max_requests)
+            self.grants[token] = Grant(label, set(providers), web, packages, frozenset(sites), time.time() + ttl,
+                                       max_requests)
         return token
 
     def revoke(self, token):
@@ -481,9 +484,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         host, _, port = self.path.partition(":")
         registry = host in PACKAGE_HOSTS and port == "443"
-        grant = self._authorized(lambda grant: grant.packages and registry,
-                                 f"{host} isn't an allowed package registry" if not registry
-                                 else "this run has no package access")
+        grant = self._authorized(lambda grant: (grant.packages and registry) or (host in grant.sites and port == "443"),
+                                 f"{host} isn't an allowed package registry or a site this run may reach"
+                                 if not registry else "this run has no package access")
         if not grant:
             return
         try:
@@ -495,7 +498,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._deny(502, str(e), grant.label)
         self.send_response(200, "Connection established")
         self.end_headers()
-        self.gate.log(grant.label, "CONNECT", host, 200, "registry")
+        self.gate.log(grant.label, "CONNECT", host, 200, "registry" if registry else "site")
         sockets = [self.connection, upstream]
         try:
             while True:
