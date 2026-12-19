@@ -31,7 +31,7 @@ from typing import ClassVar
 
 import yaml
 
-from . import brand, claudemd, gallery, gitops, harness, library, pchannels, policy, prompts, readme, refs, team
+from . import brand, claudemd, e2e, gallery, gitops, harness, library, pchannels, policy, prompts, readme, refs, team
 from .board import Board
 from .github import GitHub, GitHubError, remote_url
 
@@ -157,7 +157,7 @@ def add_to_brief(brief, additions, day):
     return f"{brief}\n\n## {BRIEF_ADDED}\n" + "\n".join(lines) + "\n"
 
 
-class HQ:
+class HQ(e2e.TestRuns):
     def __init__(self, root=None):
         self.root = find_root(root)
         self.ci, self._ci_lock = {}, threading.RLock()     # red builds on develop (see _poll_ci)
@@ -508,6 +508,7 @@ class HQ:
         if self._discovery_due():
             pid = self.discover()
             jobs.append((self.product_turn, "scout", pid))
+        jobs += self._due_tests()         # the tester on test instances, once develop has moved (hq/e2e.py)
         if not jobs:
             return 0
         if wait:
