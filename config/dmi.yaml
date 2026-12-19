@@ -261,3 +261,7 @@ discord:                           # used by `dmi discord`
   outbox_seconds: 3
   inline_chars: 900                # a crew message longer than this shows its start; the full text is attached as .md
   digest_hour: 9                   # post the daily digest in #needs-you at this local hour
+
+deploy:                            # the apps on this box; an entry with `test_of: <product>` is its test instance
+  registry: /srv/dmi/registry.yaml
+  apps: /srv/dmi/apps
