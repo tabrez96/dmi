@@ -296,6 +296,8 @@ def main(argv=None):
         ("manager", "ask the Manager to step in on a blocked ticket or product", "optional"),
         ("extra_round", "give a blocked product conversation one more round", "optional"),
         ("brief_anyway", "overrule the analyst's 'nothing worth building' and get the brief", "optional"),
+        ("launch_major", "launch a complete revamp as the next major version (v2); `approve` releases an update (v1.1)",
+         "optional"),
     ]:
         s = sub.add_parser(name.replace("_", "-"), help=help_)
         s.add_argument("ref")
