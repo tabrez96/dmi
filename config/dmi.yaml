@@ -259,7 +259,7 @@ roles:
     max_runs_per_day: 30
     vm: {cpus: 2, memory_mb: 3072}  # Chromium
     test_every_hours: 24           # at most one run a day, covering everything merged since (0 = after every merge);
-                                   # /test runs at once
+                                   # /test and the test before a first launch run at once
 
   manager:                         # steps in once when a conversation is stuck; you can also ask
     harness: claude

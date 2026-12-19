@@ -509,6 +509,7 @@ class HQ(e2e.TestRuns):
             pid = self.discover()
             jobs.append((self.product_turn, "scout", pid))
         jobs += self._due_tests()         # the tester on test instances, once develop has moved (hq/e2e.py)
+        jobs += self._due_releases()      # a launched release onto the product's server
         if not jobs:
             return 0
         if wait:
@@ -2902,13 +2903,16 @@ class HQ(e2e.TestRuns):
         if not self.board.product(pid)["tickets_made"]:
             return                                       # the plan's tickets aren't all filed yet
         tickets = self.board.list(product_id=pid)
-        if tickets and all(t["state"] in (policy.SHIPPED, policy.REJECTED) for t in tickets):
+        # proposals (the tester's bugs) wait for the owner and don't hold up the launch question
+        if tickets and all(t["state"] in (policy.SHIPPED, policy.REJECTED, policy.PROPOSED) for t in tickets):
             p = self.board.product(pid)
             if p["state"] == policy.BUILDING:
-                done = sum(t["state"] == policy.SHIPPED for t in tickets)
-                gate = self._launch_gate(p, done)        # first: a failed tag read leaves it building, checked again
                 self.board.transition_product(pid, policy.READY_TO_LAUNCH)
-                self._gate("product", pid, *gate)
+                done = sum(t["state"] == policy.SHIPPED for t in tickets)
+                p = self.board.product(pid)
+                if self.needs_launch_test(p):      # a first launch: the tester's run, then the question with his report
+                    return self.start_launch_test(p, done)
+                self._gate("product", pid, *self.launch_question(p, done))   # never raises: unreadable tags still ask
 
     @staticmethod
     def _dependency_cycle(specs):
@@ -3346,11 +3350,18 @@ class HQ(e2e.TestRuns):
                                            "merge it on GitHub, then approve again. Nothing is built until it is in")
         if target == policy.LAUNCHED:
             with self._product_lock(pid):
-                left = [t for t in self.board.list(product_id=pid) if t["state"] not in (policy.SHIPPED, policy.REJECTED)]
+                # proposals (the tester's bugs) aren't work yet: launching as it is leaves them for later
+                left = [t for t in self.board.list(product_id=pid)
+                        if t["state"] not in (policy.SHIPPED, policy.REJECTED, policy.PROPOSED)]
                 if left:                      # work filed after the launch gate opened: build it first
                     self.board.transition_product(pid, policy.BUILDING)
                     raise policy.IllegalTransition("new tickets came in since the launch was offered ("
                                                    + ", ".join(f"T-{t['id']}" for t in left) + "); it launches once they ship")
+                if self.needs_launch_test(p):          # develop moved, or it was never tested: the test comes first
+                    if not self._test_running(pid):
+                        self.start_launch_test(p)
+                    raise policy.IllegalTransition(f"{refs.product_ref(p)} is tested end to end before its first launch; "
+                                                   "the launch question comes back with the report")
         self._pm("product", pid, note or "Approved.", recipient="all")
         if target == policy.TICKET_REVIEW:
             self.board.transition_product(pid, target, next_speaker=None, round=0)
@@ -3398,7 +3409,7 @@ class HQ(e2e.TestRuns):
             return (f"All tickets done{shipped}. Launch **{p['title']}**?",
                     [{"id": "approve", "label": "Launch", "style": "success"}])
         if not latest:
-            return (f"All tickets done{shipped}. Launch **{p['title']}**?",
+            return (f"All tickets done{shipped}. Launch **{p['title']}**?{self.untested_launch_note(p)}",
                     [{"id": "approve", "label": "Launch v1", "style": "success"}])
         return ((f"All tickets done{shipped}. **{p['title']}** is live as `{latest}`. Release these changes as an update "
                  f"(`{update}`), or as `{major}` if they are a complete revamp?"),
@@ -3583,6 +3594,7 @@ class HQ(e2e.TestRuns):
             f"\nPeople in this channel: {here}.\nProduct repos (read-only) are under `{self.products_dir}`.",
             self._intake_rules(member) if (self.cfg["channels"].get(place.get("name")) or {}).get("intake") else "",
             f"## What this thread is about\n{about}" if about else "",
+            self.chat_test_context(subject) if role == e2e.ROLE else "",
             f"## The conversation (oldest first; reply to the last message)\n{transcript}",
             "Answer with only the JSON object described in the chat rules.",
         ] if x)
@@ -3595,6 +3607,9 @@ class HQ(e2e.TestRuns):
             self._notify(role, None)
 
         message = (result.get("message") or "").strip() or "(I couldn't come up with a reply. Try again?)"
+        if role == e2e.ROLE and result.get("test"):
+            started = self.chat_test(result["test"], subject)
+            message = f"{message}\n\n_{started}_" if started else message
         mentions = [k for k in (team.by_name(self.cfg, n) for n in result.get("mentions") or [])
                     if k and k != member]
         asked = result.get("proposals")
