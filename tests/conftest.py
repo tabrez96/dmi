@@ -28,6 +28,7 @@ def hq(tmp_path, monkeypatch):
     monkeypatch.setenv("DMI_HARNESS", "fake")
     h = HQ(tmp_path)
     h.cfg["discovery"]["enabled"] = False
+    h.cfg["deploy"] = {"registry": str(tmp_path / "registry.yaml"), "apps": str(tmp_path / "apps")}   # never /srv
     h.cfg["ask_stack"] = False          # most tests want the design straight away; one covers the question
     h.cfg["validate_ideas"] = False     # tests start designs directly; one covers the analyst check
     h.cfg["require_repo"] = False

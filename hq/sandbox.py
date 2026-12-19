@@ -215,7 +215,7 @@ class Sandbox:
             run_dir.mkdir(parents=True, exist_ok=True)
             token = self.gate.issue(label, {provider_of(harness_name, model)}, web=role_cfg.get("web", False),
                                     packages=role_cfg.get("packages", False), ttl=timeout + 300,
-                                    max_requests=role_cfg.get("max_requests", 600))
+                                    max_requests=role_cfg.get("max_requests", 600), sites=role_cfg.get("sites", ()))
             cmd, via_stdin = harness.build_command(harness_name, model, role_cfg, system, add_dirs)
             if not via_stdin:
                 cmd.append(prompt)
@@ -331,7 +331,7 @@ class Sandbox:
             env.update({"ANTHROPIC_BASE_URL": f"{self.gate_url}/llm/anthropic", "ANTHROPIC_AUTH_TOKEN": token,
                         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
                         "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1"})
-        if role_cfg.get("packages"):
+        if role_cfg.get("packages") or role_cfg.get("sites"):
             proxy = f"http://dmi:{token}@{self.gate_host}:{self.gate_url.rsplit(':', 1)[1]}"
             env.update({"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy,
                         "NO_PROXY": self.gate_host, "no_proxy": self.gate_host})

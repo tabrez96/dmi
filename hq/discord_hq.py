@@ -313,6 +313,21 @@ class HQBot(Places, MemberMixin, discord.Client):
                 who = "Pam draws it next" if designer else "Jim plans it next"
                 await interaction.followup.send(f"T-{tid} created on {refs.product_ref(prod)}. {who}.", ephemeral=True)
 
+        tester = team.name(team.member_for_role(self.cfg, "tester") or "the tester")
+
+        @tree.command(name="test", description=f"{tester} tests a product end to end on its test server")
+        async def test_cmd(interaction: discord.Interaction, product: str):
+            if await pm_only(interaction):
+                try:
+                    prod = hq.board.product(product_id(product))
+                    hq.ask_for_test(prod["id"])
+                except (KeyError, ValueError, TypeError) as e:
+                    return await interaction.response.send_message(
+                        f"Couldn't do that: {e.args[0] if e.args else e}", ephemeral=True)
+                await interaction.response.send_message(
+                    f"{tester} tests {refs.product_ref(prod)} on its test server next; the report goes in its channel.",
+                    ephemeral=True)
+
         async def set_paused(interaction: discord.Interaction, product: str, pausing: bool):
             if await pm_only(interaction):
                 try:
