@@ -688,19 +688,23 @@ class HQ:
             dashboard.serve(self, dash.get("host", "127.0.0.1"), dash.get("port", 8789))
         self.say(f"HQ running in {self.root} (tick every {self.cfg['tick_seconds']}s)")
         stop = stop or threading.Event()
-        while not stop.is_set():
-            # tick() returns only when every agent turn it started has finished, so a stop request
-            # never cuts an agent off: the loop just doesn't start the next one.
-            try:
-                n = self.tick(wait=False)
-                self.last_tick = time.time()
-            except Exception as e:  # noqa: BLE001 - a bad poll must never end the loop: every product would stall
-                self.say(f"!! tick failed, carrying on: {e!r}")
-                n = 0
-            stop.wait(self.cfg["tick_seconds"] if n == 0 else 1)
-        self._pool.shutdown(wait=True)       # let the turns already started finish
-        self._pool_ = None                   # a later run_forever() makes a new one
-        self.say("HQ stopped: no new work started, running agents finished")
+        try:
+            while not stop.is_set():
+                # tick() returns only when every agent turn it started has finished, so a stop request
+                # never cuts an agent off: the loop just doesn't start the next one.
+                try:
+                    n = self.tick(wait=False)
+                    self.last_tick = time.time()
+                except Exception as e:  # noqa: BLE001 - a bad poll must never end the loop: every product would stall
+                    self.say(f"!! tick failed, carrying on: {e!r}")
+                    n = 0
+                stop.wait(self.cfg["tick_seconds"] if n == 0 else 1)
+        finally:                             # Ctrl-C too: the turns already started finish; queued ones never start
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            with self._flight_lock:          # cancelled turns never ran their cleanup: a later run starts them again
+                self._inflight.clear()
+            self._pool_ = None               # a later run_forever() makes a new one
+            self.say("HQ stopped: no new work started, running agents finished")
 
     thread = None            # the loop's thread, set by whoever started it (Discord), so the inbox can tell it died
 
@@ -1183,6 +1187,9 @@ class HQ:
         self.board.transition(t["id"], policy.BLOCKED, actor, why, **fields)
         self.board.post("ticket", t["id"], "hq", f"Stuck: {why}", recipient="pm",
                         kind="escalation", actions=_escalation_buttons(self.cfg, "ticket"))
+
+    PROPOSAL_BUTTONS: ClassVar = [{"id": "approve", "label": "Approve", "style": "success"},
+                                  {"id": "reject", "label": "Drop ticket", "style": "danger"}]
 
     def _gate(self, kind, rid, text, actions):
         self.board.post(kind, rid, "hq", text, recipient="pm", kind="gate", actions=actions)
@@ -2185,7 +2192,8 @@ class HQ:
             red = None
         if red:                              # "the build is failing" is only useful with the error in hand
             note += (f"\n\nThe build on this pull request is failing ({red[0]['name']}, commit {red[0]['sha'][:7]}). "
-                     f"The error from the log, which you can't open yourself:\n```\n{red[1]}\n```")
+                     f"The error from the log, which you can't open yourself:\n```\n{red[1]}\n```\n"
+                     "HQ squashes the branch into one commit before pushing, so fix the files; earlier commits go away.")
         self.board.event(t["id"], "planner", "feedback", note=note)
         self.board.post("ticket", t["id"], "planner", f"{summary}\n\nFix {len(fix)}, skip {len(skipped)}.".strip(),
                         recipient="engineer", verdict="review")
@@ -3011,8 +3019,8 @@ class HQ:
                     f"`design/screens/{s['dir']}/` ({sid}); change only what differs.")
             tid = self.board.create(f"Update {sid} {s['name']} to the new design", desc, policy.PROPOSED,
                                     actor="hq", product_id=p["id"], ui=True)
-            self.board.post("ticket", tid, "hq", f"Proposed: {built} was built against an older {sid}. "
-                            "Approve to bring the code up to date.", kind="status")
+            self._gate("ticket", tid, f"Proposed: {built} was built against an older {sid}. "
+                       "Approve to bring the code up to date.", self.PROPOSAL_BUTTONS)
         for tid, pins in moved.items():     # last: stopped before here, the next check proposes them again
             self.board.update(tid, design_pins=json.dumps(pins))
 
