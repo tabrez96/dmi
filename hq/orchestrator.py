@@ -231,8 +231,10 @@ class HQ:
                    if not s["retired"] and (s["path"] / "screen.png").exists()]
         f = Path(repo) / "README.md"
         old = f.read_text() if f.exists() else ""
+        guide = library.design_dir(Path(repo)) / library.GUIDE_FILE
         new = readme.merge(old, readme.render_about(p["title"], p["state"], p["brief"] or "", p["design"] or "", screens,
-                                                    website=self.product_page_url(p)))
+                                                    website=self.product_page_url(p),
+                                                    guide=guide.relative_to(repo).as_posix() if guide.exists() else ""))
         if new == old:
             return False
         f.write_text(new)
@@ -981,7 +983,8 @@ class HQ:
                 "`design/screens/<ID>/screen.png` and its `states/*.png`, and read each `spec.md`. Match the colours, type, "
                 "shapes and mood you see there. Then change what the ticket asks, in place: a screen's `screen.html` and "
                 "`states/*.html` (their sources are here for you), its `spec.md` (with a change-log line), a new screen with "
-                "the next free ID, `brand/` and `ux.md`, following your charter (the logo section applies in full). Show "
+                "the next free ID, `brand/`, `ux.md` and `guide.md` (bring its steps in line with the screens whenever "
+                "they change), following your charter (the logo section applies in full). Show "
                 "every state the change touches. HQ renders the screenshots and the logo; never write PNGs. Change nothing "
                 "outside `design/`. HQ opens the pull request and gives it to the PM. If the PM sent feedback (above), "
                 "address it.\n\n"
@@ -1511,13 +1514,16 @@ class HQ:
         """Bring design/README.md (the screen index: each screen's status and tickets) up to date inside a ticket's
         branch, so it reaches develop in the ticket's pull request instead of as a commit of its own."""
         p = self.board.product(t["product_id"]) if t.get("product_id") else None
-        index = library.design_dir(wt) / "README.md"
-        if not p or not index.exists():
+        if not p:
             return
-        text = gallery.render_readme(p["title"], self.screens_for(p))
-        if index.read_text() != text:
-            index.write_text(text)
-            gitops.git(wt, "add", str(index))
+        index = library.design_dir(wt) / "README.md"
+        if index.exists():
+            text = gallery.render_readme(p["title"], self.screens_for(p))
+            if index.read_text() != text:
+                index.write_text(text)
+                gitops.git(wt, "add", str(index))
+        if t.get("builder") == "designer" and self.ensure_readme(wt, p):     # e.g. a first guide.md to link
+            gitops.git(wt, "add", "README.md")
 
     def _open_pr(self, t, report, wt, visual=None):
         slug = self._slug(t)
@@ -2449,7 +2455,9 @@ class HQ:
                    "Edit existing screens in place and keep every ID; new screens take the next free ID; "
                    "to take one out of the plan list its ID in `retire` (never delete a folder). The product also needs "
                    "a logo: `brand/logo.svg` (mark plus name) and `brand/mark.svg` (the mark alone, which also serves "
-                   "as the app icon), plain SVG, in `.dmi/design/brand/`. The PM approves it with the UX.")
+                   "as the app icon), plain SVG, in `.dmi/design/brand/`. The PM approves it with the UX. Keep "
+                   "`guide.md` (how to set the product up and use it, step by step, naming the screens) true to the "
+                   "screens: write it with the first UX and update it whenever the screens change.")
         if role == "designer":
             if p["state"] == policy.DESIGNING:
                 return (f"## Mode: respond to the architect\nThe architect raised a concern about the UX "
@@ -2566,7 +2574,7 @@ class HQ:
             return self._product_failed(p, "designer", "the new features couldn't be added to the brief (see HQ's message)")
         p = self.board.product(p["id"])
         tree = cwd / ".dmi" / "design"
-        errors = library.validate_tree(tree)
+        errors = library.validate_tree(tree, retired=result.get("retire") or [])
         if errors:   # the designer sees this next turn (it's in the transcript) and fixes it
             self.board.post("product", p["id"], "hq", "The design library has problems:\n- " + "\n- ".join(errors),
                             recipient="designer", kind="say")
@@ -2586,6 +2594,8 @@ class HQ:
             notes.append("UX spec updated")
         if changes["brand_changed"]:
             notes.append("Logo updated")
+        if changes["pages"]:
+            notes.append(" and ".join(changes["pages"]) + " updated")
         if notes:
             msg += "\n\n**Design library** (`" + f"{self.cfg['products_dir']}/{p['slug']}/design/" + "`)\n- " + "\n- ".join(notes)
         screens_changed = changes["new"] + changes["changed"]

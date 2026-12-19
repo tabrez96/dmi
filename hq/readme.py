@@ -38,9 +38,9 @@ def _features(brief, limit=8):
     return features[:limit]
 
 
-def render_about(title, state, brief="", design="", screens=(), website=""):
+def render_about(title, state, brief="", design="", screens=(), website="", guide=""):
     """The HQ-managed block. `screens`: [{id, name, purpose, png (path relative to the repo)}]; `website`: the
-    product's page on the Dunder Mifflin site."""
+    product's page on the Dunder Mifflin site; `guide`: the path of its setup and how-to guide, if it has one."""
     name, tagline = split_title(title)
     lines = [f"# {name}", ""]
     if tagline:
@@ -53,6 +53,8 @@ def render_about(title, state, brief="", design="", screens=(), website=""):
     features = _features(brief)
     if features:
         lines += ["## Features", ""] + [f"- {feature}" for feature in features] + [""]
+    if guide:
+        lines += ["## How to use it", "", f"Setting it up and using it, step by step: [the guide]({guide}).", ""]
     if screens:
         lines += ["## Screens", ""]
         for screen in screens:

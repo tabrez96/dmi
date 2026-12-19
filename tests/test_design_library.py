@@ -15,6 +15,10 @@ def write_screen(tree, screen_id, slug, name="Board", html="<h1>x</h1>", spec=Tr
     return folder
 
 
+def write_guide(tree):
+    (Path(tree) / "guide.md").write_text("# Guide\n\n## Getting started\n1. Sign in.\n\n## How to use it\n1. Look.\n")
+
+
 def write_logo(tree):
     (Path(tree) / "brand").mkdir(parents=True, exist_ok=True)
     for name in library.BRAND_FILES:
@@ -23,6 +27,7 @@ def write_logo(tree):
 
 def test_validate_tree(tmp_path):
     write_logo(tmp_path)
+    write_guide(tmp_path)
     assert library.validate_tree(tmp_path) == ["ux.md is missing or empty"]
     (tmp_path / "ux.md").write_text("# UX")
     write_screen(tmp_path, "S01", "board")
@@ -47,7 +52,7 @@ def test_ingest_is_additive_and_retires_only_by_id(tmp_path):
     write_screen(work, "S02", "order")
     assert library.ingest(work, repo)["new"] == ["S01", "S02"]
     assert library.ingest(work, repo) == {"new": [], "changed": [], "retired": [], "ux_changed": False,
-                                          "brand_changed": False}
+                                          "brand_changed": False, "pages": []}
     shutil.rmtree(work / "screens" / "S02-order")                 # the designer "forgot" S02
     write_screen(work, "S01", "board", html="<h1>edited</h1>")
     result = library.ingest(work, repo)
@@ -86,6 +91,7 @@ def test_legacy_mockups_become_numbered_screens(tmp_path):
     dest = tmp_path / "design"
     assert library.legacy_to_screens(old, dest) == ["S01", "S02"]
     write_logo(dest)
+    write_guide(dest)
     assert library.validate_tree(dest) == ["ux.md is missing or empty"]       # screens themselves are valid
     meta, _ = library.parse_spec(dest / "screens" / "S01-board" / "spec.md")
     assert meta["id"] == "S01" and meta["name"] == "Order board"
@@ -154,3 +160,28 @@ def test_a_state_the_update_deleted_goes_from_the_ticket_copy_too(tmp_path):
     library.copy_sources(product, ticket, overwrite=True, folders={"S01-menu"}, removed=removed)
     assert not (ticket / "design" / "screens" / "S01-menu" / "states" / "empty.html").exists()     # the update removed it
     assert (ticket / "design" / "screens" / "S01-menu" / "states" / "loading.html").exists()       # a review fix stays
+
+
+def test_ingest_copies_the_public_page_and_the_guide(tmp_path):
+    src, repo = tmp_path / "work", tmp_path / "repo"
+    src.mkdir()
+    (src / "page.md").write_text("# Pingr\n")
+    (src / "guide.md").write_text("# Pingr: guide\n")
+    assert library.ingest(src, repo)["pages"] == ["page.md", "guide.md"]
+    assert (library.design_dir(repo) / "guide.md").read_text() == "# Pingr: guide\n"
+    assert library.ingest(src, repo)["pages"] == []                    # unchanged: nothing to say
+
+
+def test_the_guide_must_be_there_and_name_only_screens_the_design_has(tmp_path):
+    tree = tmp_path / "design"
+    (tree / "screens" / "S01-home").mkdir(parents=True)
+    assert any("guide.md is missing" in error for error in library.guide_problems(tree))
+    (tree / "guide.md").write_text("# Pingr: guide\n\n## Getting started\n1. Sign in (S01).\n\n"
+                                   "## How to use it\n1. Tap New (S02).\n")
+    assert library.guide_problems(tree) == [
+        "guide.md names screens the design doesn't have (any more): S02. Update its steps to the screens as they are now"]
+    assert any("S01" in error for error in library.guide_problems(tree, retired=["S01"]))   # retired in this revision
+    (tree / "screens" / "S02-new").mkdir()
+    assert library.guide_problems(tree) == []
+    (tree / "guide.md").write_text("# Pingr: guide\n\n## Getting startedness\n1. x\n\n## How to use it\n1. y\n")
+    assert library.guide_problems(tree) == ["guide.md needs a '## Getting started' section"]

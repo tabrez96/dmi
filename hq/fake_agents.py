@@ -11,6 +11,8 @@ import re
 from .harness import RunOutcome
 from .prompts import RESULT_NOTE
 
+GUIDE = ("# Invoice Chaser: guide\n\n## Getting started\n1. Open the app and sign in (S01).\n\n"
+         "## How to use it\n**See what is overdue**\n1. Look at the table (S01).\n")
 
 def run(role, subject, prompt, cwd, log_path):
     """Deterministic stand-in for every role, so the pipelines can be tested offline.
@@ -66,6 +68,7 @@ def run(role, subject, prompt, cwd, log_path):
             (brand / name).write_text("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
                                       "<circle cx='32' cy='32' r='28' fill='#2a6'/></svg>")
         (cwd / "design" / "ux.md").write_text("# UX spec\n\nLogo: a green circle that says calm.\n")
+        (cwd / "design" / "guide.md").write_text(GUIDE.replace(" (S01)", ""))
         result.update(message="Drew the logo: a green circle.", summary="logo and mark")
     elif role == "designer" and "Mode: look at your own logo" in prompt:
         mark = (out / "design" if is_product else cwd / "design") / "brand" / "mark.svg"
@@ -84,6 +87,7 @@ def run(role, subject, prompt, cwd, log_path):
         if subject["state"] == "ux_designing":
             (design / "screens" / "S01-dashboard").mkdir(parents=True, exist_ok=True)
             (design / "ux.md").write_text("# UX spec\n\nScreens: S01 dashboard.\n")
+            (design / "guide.md").write_text(GUIDE)
             (design / "brand").mkdir(parents=True, exist_ok=True)
             for name in ("logo.svg", "mark.svg"):        # a revision keeps the logo she already fixed
                 if not (design / "brand" / name).exists():

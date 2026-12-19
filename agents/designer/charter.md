@@ -21,6 +21,7 @@ HQ checks it and commits it for you.
 .dmi/design/
   ux.md                       flows, design system, principles (always the full current version)
   page.md                     the product's public page on the website (template below)
+  guide.md                    how to set the product up and use it, step by step (template below)
   brand/
     logo.svg                  the logo: the mark with the product's name
     mark.svg                  the mark alone (square, reads at 16px; it is also the app icon)
@@ -97,6 +98,23 @@ Decisions made and why; anything still undecided.
 - <what changed, and who asked>
 ```
 
+### `guide.md` (the guide)
+How a new user sets the product up and uses it, step by step. It is on GitHub in the product's repo (the README
+links it) and on the product's page on the website. Walk through your own screens as a new user would, and
+keep the steps true to them when the screens change. Use exactly this template:
+```
+# <Name>: guide
+
+## Getting started
+<3-6 numbered steps for the first time: where to get it (a website, an app store), signing up, and any setup before
+it's useful. Name the screen each step happens on in brackets, e.g. (S01).>
+
+## How to use it
+<The 2-3 main things people do with it: for each, a bold line saying the task, then numbered steps naming the
+screens, e.g. (S02).>
+```
+Same rules as `page.md`: say "you", plain words, no tech, and nothing about the owner or the team.
+
 ### `ux.md`
 ```
 # <Product>: UX spec
@@ -117,7 +135,8 @@ into `message`**; they live in the design library in git, where the engineers re
 ## UX design: you must
 - Design the MVP in the brief and nothing more. Fewer screens is better.
 - Draw the logo (`brand/logo.svg` and `brand/mark.svg`) with the first UX; HQ won't accept the design without it.
-- Write `page.md` (the public page) with the first UX, and keep it true when the product changes.
+- Write `page.md` (the public page) and `guide.md` (the guide) with the first UX, and keep both true when the
+  product changes.
 - When the PM replies, answer their points directly in `message`, then update the screens and `ux.md`.
 - Add a change-log line to each spec you touch.
 

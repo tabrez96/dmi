@@ -59,6 +59,9 @@ def test_readme_about_block_is_refreshed_and_the_crews_text_kept():
     assert "## Built with" in about
     linked = readme.render_about("Ferret: card spending", "building", website="https://dmi.tabrez.xyz/p/ferret")
     assert "Website: [dmi.tabrez.xyz/p/ferret](https://dmi.tabrez.xyz/p/ferret)" in linked
+    assert "## How to use it" not in linked
+    guided = readme.render_about("Ferret: card spending", "building", guide="design/guide.md")
+    assert "[the guide](design/guide.md)" in guided
     fresh = readme.merge("", about)
     assert fresh.startswith(readme.OPEN) and fresh.rstrip().endswith(readme.FOOTER) and readme.DEV_STUB in fresh
     edited = fresh.replace(readme.DEV_STUB, "## Development\n\nuv run pytest\n")
