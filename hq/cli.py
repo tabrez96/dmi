@@ -226,6 +226,12 @@ def cmd_discord(hq, a):
     run_bot(hq, with_hq=not a.no_hq)
 
 
+def cmd_avatars(hq, a):
+    from . import avatars, dashboard
+    for name, ok in avatars.fetch(hq.cfg, dashboard.SITE_DIR / "img").items():
+        print(f"{name:8} {'saved' if ok else 'not saved (no picture, or Discord could not be reached)'}")
+
+
 def cmd_doctor(hq, a):
     from . import doctor
     doctor.run(hq)
@@ -351,6 +357,7 @@ def main(argv=None):
     s.add_argument("--no-hq", action="store_true", help="bot only; run `dmi run` separately")
     s.set_defaults(fn=cmd_discord)
 
+    sub.add_parser("avatars", help="copy the crew's Discord pictures into the website").set_defaults(fn=cmd_avatars)
     sub.add_parser("doctor", help="check API keys, tools and Discord setup").set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("digest", help="summary of the last N hours")
