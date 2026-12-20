@@ -21,6 +21,7 @@ and DISCORD_TOKEN_<NAME> per crew member (DISCORD_TOKEN for the system member).
 """
 
 import asyncio
+import json
 import os
 import signal
 import threading
@@ -83,6 +84,7 @@ class Crew:
         self.agents = {k: AgentBot(self, k) for k in self.cfg["team"]
                        if k != self.system_key and team.token(k)}
         self.rounds = {k: Rounds() for k in self.cfg["team"]}   # each member tracks their own
+        self.side_threads = self._load_side_threads()   # chat thread id -> the members it was opened for
         self.tasks = set()                 # chat replies and button actions in flight, so a shutdown can wait for them
         self.closing = False               # set on shutdown: no new chat or button work is taken
         self.loop = None
@@ -241,6 +243,59 @@ class Crew:
             print(f"Discord: couldn't open a thread ({e}); replying in the channel", flush=True)
             return ch
 
+    def _side_threads_file(self):
+        return self.hq.state_dir / "side-threads.json"
+
+    def _load_side_threads(self):
+        """Kept on disk, so a chat thread still goes to whoever it was opened for after a restart."""
+        try:
+            saved = json.loads(self._side_threads_file().read_text()).items()
+            # members since taken out of the team are dropped; a thread with none left goes back to normal routing
+            kept = {int(thread_id): [key for key in members if key in self.cfg["team"]] for thread_id, members in saved}
+            return {thread_id: members for thread_id, members in kept.items() if members}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def _remember_side_thread(self, thread_id, members):
+        self.side_threads[thread_id] = list(members)
+        path = self._side_threads_file()
+        partial = path.with_suffix(".json.tmp")
+        try:                                   # replaced whole: a failed write can't lose the threads already saved
+            partial.write_text(json.dumps(self.side_threads))
+            partial.replace(path)
+        except OSError as e:
+            print(f"Discord: couldn't save the chat threads ({e}); they work until the next restart", flush=True)
+
+    async def _side_thread(self, msg, members):
+        """The PM asked crew members something in a product's pipeline thread, which carries the whole product's
+        feed. Discord has no threads inside threads, so the chat gets a thread of its own in the product's channel,
+        starting with the question, and a link to it is left where it was asked. -> where to reply."""
+        ch = msg.channel
+        who = ", ".join(team.name(k) for k in members)
+        try:
+            thread = await ch.parent.create_thread(name=chat_thread_name(msg.content, f"Chat with {who}"),
+                                                   type=discord.ChannelType.public_thread, auto_archive_duration=1440)
+        except discord.HTTPException as e:
+            print(f"Discord: couldn't open a chat thread ({e}); replying in the pipeline thread", flush=True)
+            return ch
+        self._remember_side_thread(thread.id, members)   # from here on the chat lives there, whatever fails next
+        try:
+            # the whole question, in as many messages as it takes: the crew reads it from this thread
+            for part in chunks(f"{msg.author.display_name} asked {who} in {ch.mention}:\n{msg.clean_content}\n"
+                               f"{msg.jump_url}"):
+                await self.hqbot.notice(thread, part)
+        except discord.HTTPException as e:     # the question isn't all there: answer it where it was asked
+            print(f"Discord: couldn't post the question in chat thread {thread.id} ({e}); replying in the "
+                  "pipeline thread", flush=True)
+            return ch
+        for step, action in (("adding you", thread.add_user(msg.author)),
+                             ("the link", msg.reply(f"{SYSTEM} Continued in {thread.mention}", mention_author=False))):
+            try:                               # each on its own: the chat is in the thread all the same
+                await action
+            except discord.HTTPException as e:
+                print(f"Discord: chat thread {thread.id} opened, but {step} failed ({e})", flush=True)
+        return thread
+
     async def on_team_message(self, msg):
         """Routing for team channels, pipeline threads and other server channels."""
         author_key = self.key_of(msg.author.id)
@@ -268,10 +323,14 @@ class Crew:
                     await msg.add_reaction("📨")
                 except (policy.IllegalTransition, KeyError, ValueError) as e:
                     await msg.reply(f"Couldn't route that: {e}", mention_author=False)
+            if mentioned and found and found[0] == "product" and ch.parent_id in self.hqbot.product_by_channel:
+                where = await self._side_thread(msg, mentioned[:3])     # a chat of its own, not in the pipeline feed
+            else:
+                where = ch
             for k in mentioned[:3]:
-                place = {"kind": "thread", "name": ch.name, "topic": "pipeline post", "members": mentioned,
+                place = {"kind": "thread", "name": where.name, "topic": "pipeline post", "members": mentioned,
                          "subject": found}
-                self.spawn(self.respond(k, ch, place))
+                self.spawn(self.respond(k, where, place))
             return
 
         base = ch.parent if isinstance(ch, discord.Thread) else ch
@@ -287,7 +346,9 @@ class Crew:
                 r.reset(ch.id)
         else:
             self.rounds[author_key].bump(ch.id)  # that member's own count, nobody else's
-        if name in self.cfg["channels"]:
+        if ch.id in self.side_threads and not mentioned and pm:
+            targets = list(self.side_threads[ch.id])     # a chat thread: whoever it was opened for keeps answering
+        elif name in self.cfg["channels"]:
             targets = route(self.cfg, name, "pm" if pm else author_key, mentioned)
         else:
             targets = mentioned[:3]             # #hq or other channels: mentions only
