@@ -226,6 +226,11 @@ def cmd_discord(hq, a):
     run_bot(hq, with_hq=not a.no_hq)
 
 
+def cmd_doctor(hq, a):
+    from . import doctor
+    doctor.run(hq)
+
+
 def cmd_digest(hq, a):
     print(digest(hq, a.hours))
 
@@ -345,6 +350,8 @@ def main(argv=None):
     s = sub.add_parser("discord", help="run the Discord bot (and HQ, unless --no-hq)")
     s.add_argument("--no-hq", action="store_true", help="bot only; run `dmi run` separately")
     s.set_defaults(fn=cmd_discord)
+
+    sub.add_parser("doctor", help="check API keys, tools and Discord setup").set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("digest", help="summary of the last N hours")
     s.add_argument("--hours", type=int, default=24)
