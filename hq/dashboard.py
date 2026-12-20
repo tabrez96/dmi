@@ -1,6 +1,6 @@
 """HQ's web pages, served from its own process (stdlib only): the public home page (/), the live status page (/status and its data, /api), each
 product's public page (/p/<slug>, its data at /api/product/<slug>), the design gallery (/design), and GitHub's build
-webhook (/hooks/github). They only read the board; the webhook only tells
+webhook (/hooks/github). The activity dashboard, its login and the log explorer are in hq/activity.py. They only read the board; the webhook only tells
 HQ to look at GitHub again.
 """
 import hashlib
@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import gallery, gitops, library, policy, refs
+from . import activity, gallery, gitops, library, policy, refs
 
 
 def _subject(hq, kind, rid):
@@ -309,6 +309,8 @@ def make_handler(hq):
         def do_GET(self, head=False):
             path = self.path.split("?")[0].rstrip("/")
             design = False
+            if path == "/activity" or path.startswith(("/activity/", "/dashboard")):
+                return self._activity(path, head)
             if path == "/design" or path.startswith("/design/"):
                 raw = self.path.split("?")[0]
                 path = urllib.parse.unquote(path)          # "empty%20state.png" is the file "empty state.png"
@@ -369,9 +371,39 @@ def make_handler(hq):
             if not head:
                 self.wfile.write(body)
 
+        def _activity(self, path, head):
+            """The public Grafana dashboard, the operator's login and the log explorer (hq/activity.py)."""
+            method = "HEAD" if head else "GET"
+            if path == "/activity":                # the old address
+                if not activity.public_token(hq):
+                    return self.send_error(404)
+                return activity.redirect(self, "/dashboard")
+            if path == "/dashboard":
+                if not activity.public_token(hq):
+                    return self.send_error(404)
+                return activity.proxy(hq, self, method, activity.private_ok(self.headers), page=True)
+            if self.path.split("?")[0] == "/dashboard/logs/":     # its links are relative to /dashboard/logs
+                return activity.redirect(self, "/dashboard/logs")
+            if path.startswith("/dashboard/logs"):
+                return activity.logs(hq, self, path, head)
+            if path == "/dashboard/login":
+                return activity.login_page(self, head=head)
+            if path == "/dashboard/logout":
+                return activity.redirect(self, "/dashboard", "dmip=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+            private = activity.private_ok(self.headers)
+            if path.startswith("/activity/") and activity.activity_allowed(hq, method, self.path.split("?")[0], private):
+                return activity.proxy(hq, self, method, private)
+            return self.send_error(404)
+
         def do_POST(self):
-            if self.path.split("?")[0] == "/hooks/github":
+            path = self.path.split("?")[0]
+            if path == "/hooks/github":
                 return self._github_hook()
+            if path == "/dashboard/login":
+                return activity.login(self)
+            private = activity.private_ok(self.headers)
+            if path.startswith("/activity/") and activity.activity_allowed(hq, "POST", path, private):
+                return activity.proxy(hq, self, "POST", private)
             self.send_error(404)
 
         def _github_hook(self):

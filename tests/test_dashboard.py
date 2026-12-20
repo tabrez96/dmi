@@ -2,7 +2,7 @@ import json
 import urllib.error
 import urllib.request
 
-from hq import dashboard
+from hq import activity, dashboard
 
 
 def test_snapshot_and_status_page(hq, tmp_path):
@@ -217,3 +217,134 @@ def test_page_text_keeps_steps_and_paragraphs_whole():
 def test_a_wrapped_step_stays_one_step():
     assert dashboard._blocks("1. Download from\n   https://example.com.\n2. Sign in.") == [
         {"ol": ["Download from https://example.com.", "Sign in."]}]
+
+
+def test_activity_proxy_only_allows_the_public_dashboard(hq):
+    import json
+    (hq.state_dir / "obs").mkdir(parents=True, exist_ok=True)
+    (hq.state_dir / "obs" / "public.json").write_text(json.dumps({"token": "abc123"}))
+    ok = activity.activity_allowed
+    pub = "/activity/public-dashboards/abc123"
+    assert ok(hq, "GET", pub) and ok(hq, "GET", "/activity/public/build/app.js")
+    assert ok(hq, "POST", "/activity/api/public/dashboards/abc123/panels/5/query")
+    assert not ok(hq, "GET", "/activity/public-dashboards/other")               # another token
+    for path in ("/activity/login", "/activity/explore", "/activity/d/dmi-private/x", "/activity/api/datasources",
+                 "/activity/api/dashboards/home", "/activity/api/health", "/activity/../login", "/activity/public/../login"):
+        assert not ok(hq, "GET", path), path
+    assert not ok(hq, "POST", "/activity/api/ds/query") and not ok(hq, "POST", pub)
+    (hq.state_dir / "obs" / "public.json").unlink()
+    assert not ok(hq, "GET", pub)                                                # nothing shared yet
+
+
+def test_logs_card_unlocks_after_login_on_the_lan(hq, monkeypatch):
+    import http.client
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class FakeGrafana(BaseHTTPRequestHandler):      # a dashboard with the locked card (98), spend (91) and logs (99)
+        def _answer(self):
+            panels = [{"id": 1, "title": "Runs"}, {"id": 98, "title": "locked"}, {"id": 91, "title": "spend"}, {"id": 99, "title": "logs"}]
+            body = json.dumps({"dashboard": {"panels": panels}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = _answer
+        def log_message(self, *a): pass
+    fake = HTTPServer(("127.0.0.1", 0), FakeGrafana)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    hq.cfg.setdefault("observability", {})["grafana"] = f"http://127.0.0.1:{fake.server_address[1]}"
+    monkeypatch.setenv("GRAFANA_ADMIN_PASSWORD", "s3cret-long-enough")
+    monkeypatch.delenv("DMI_PRIVATE_PASSWORD", raising=False)
+    activity.FAILURES.clear()
+    (hq.state_dir / "obs").mkdir(parents=True, exist_ok=True)
+    (hq.state_dir / "obs" / "public.json").write_text('{"token": "PUB"}')
+    srv = dashboard.serve(hq, "127.0.0.1", 0)
+    conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+
+    def req(path, method="GET", body=None, **headers):
+        conn.request(method, path, body=body, headers=headers)
+        r = conn.getresponse()
+        return r.status, r.getheader("Location"), r.getheader("Set-Cookie"), r.read()
+    login = lambda pw, **h: req("/dashboard/login", "POST", f"password={pw}",
+                                **{"Content-Type": "application/x-www-form-urlencoded", **h})
+    ids = lambda body: [p["id"] for p in json.loads(body)["dashboard"]["panels"]]
+    data = "/activity/api/public/dashboards/PUB"
+    try:
+        status, _, _, page = req("/dashboard")      # the dashboard itself at /dashboard: no redirect to Grafana's path
+        assert status == 200 and b"replaceState" in page and b"/activity/public-dashboards/PUB" in page
+        assert b"/dashboard/logs" not in page             # nobody sees the log explorer link until they log in
+        assert req("/activity")[:2] == (302, "/dashboard")
+        # everyone: the locked card instead of the logs, and no way to query them
+        assert ids(req(data)[3]) == [1, 98]
+        assert req(data + "/panels/1/query", "POST")[0] == 200
+        assert req(data + "/panels/99/query", "POST")[0] == 404 and req(data + "/panels/91/query", "POST")[0] == 404
+        assert req(data + "/panels/99/query", "POST", Cookie="dmip=guess")[0] == 404
+        # the login page, a wrong password, then the right one
+        status, _, _, page = req("/dashboard/login")
+        assert status == 200 and b'type="password"' in page
+        status, _, cookie, page = login("nope")
+        assert status == 200 and cookie is None and b"Wrong password" in page
+        status, loc, cookie, _ = login("s3cret-long-enough")
+        assert status == 302 and loc == "/dashboard" and "HttpOnly" in cookie
+        cookie = cookie.split(";")[0]
+        assert ids(req(data, Cookie=cookie)[3]) == [1, 91, 99]        # spend and logs replace the card
+        assert b"/dashboard/logs" in req("/dashboard", Cookie=cookie)[3]    # the log explorer link, for the operator only
+        assert req(data + "/panels/99/query", "POST", Cookie=cookie)[0] == 200 and req(data + "/panels/91/query", "POST", Cookie=cookie)[0] == 200
+        assert req("/dashboard/logout")[2].startswith("dmip=;")
+        # through the Cloudflare tunnel the same login works, and the cookie is Secure
+        tun = {"Cf-Connecting-Ip": "1.2.3.4", "X-Forwarded-Proto": "https"}
+        status, _, got, _ = login("nope", **tun)
+        assert status == 200 and got is None
+        status, _, got, _ = login("s3cret-long-enough", **tun)
+        assert status == 302 and "Secure" in got
+        assert ids(req(data, Cookie=got.split(";")[0], **tun)[3]) == [1, 91, 99]
+        assert ids(req(data, Cookie="dmip=guess", **tun)[3]) == [1, 98]
+        # five wrong passwords lock the address out, even for the right one
+        for _ in range(5):
+            login("nope")
+        status, _, got, page = login("s3cret-long-enough")
+        assert got is None and b"Too many tries" in page
+        # no password configured: nothing to log in with
+        activity.FAILURES.clear()
+        monkeypatch.delenv("GRAFANA_ADMIN_PASSWORD")
+        assert b'type="password"' not in req("/dashboard/login")[3]
+        assert login("s3cret-long-enough")[2] is None
+    finally:
+        srv.shutdown()
+        fake.shutdown()
+
+
+def test_log_explorer_needs_the_login(hq, monkeypatch):
+    import http.client
+    monkeypatch.setenv("DMI_PRIVATE_PASSWORD", "a-long-enough-password")
+    hq.cfg.setdefault("observability", {})["victorialogs"] = ""
+    srv = dashboard.serve(hq, "127.0.0.1", 0)
+    conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+    cookie = f"dmip={activity.cookie_value('a-long-enough-password')}"
+    for path in ("/dashboard/logs", "/dashboard/logs/data", "/dashboard/logs/hist"):
+        conn.request("GET", path)
+        r = conn.getresponse()
+        r.read()
+        assert r.status == 302 and r.getheader("Location") == "/dashboard/login"
+    conn.request("GET", "/dashboard/logs", headers={"Cookie": cookie})
+    r = conn.getresponse()
+    assert r.status == 200 and b"Log explorer" in r.read()
+    conn.request("GET", "/dashboard/logs/data?range=1h", headers={"Cookie": cookie})
+    r = conn.getresponse()
+    assert r.status == 200 and b"the activity log is not switched on" in r.read()   # no log store in the test config
+    srv.shutdown()
+
+
+def test_operator_panels_are_hidden_inside_rows_too():
+    panels = [{"id": 1}, {"id": 5, "type": "row", "panels": [{"id": 2}, {"id": 91}]}, {"id": 98}]
+    assert activity._visible(panels, private=False) == [{"id": 1}, {"id": 5, "type": "row", "panels": [{"id": 2}]}, {"id": 98}]
+    assert activity._visible(panels, private=True) == [{"id": 1}, {"id": 5, "type": "row", "panels": [{"id": 2}, {"id": 91}]}]
+
+
+def test_an_odd_cookie_doesnt_break_the_login_check(monkeypatch):
+    monkeypatch.setenv("DMI_PRIVATE_PASSWORD", "a-long-enough-password")
+    good = f"dmip={activity.cookie_value('a-long-enough-password')}"
+    assert activity.private_ok({"Cookie": f"other=caf\u00e9; {good}"})
+    assert not activity.private_ok({"Cookie": "dmip=caf\u00e9"})
