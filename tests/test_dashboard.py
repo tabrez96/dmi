@@ -19,6 +19,7 @@ def test_snapshot_and_status_page(hq, tmp_path):
     srv = dashboard.serve(hq, "127.0.0.1", 0)
     port = srv.server_address[1]
     try:
+        assert b"Live board" in urllib.request.urlopen(f"http://127.0.0.1:{port}/").read()          # the home page
         assert b"Waiting on a decision" in urllib.request.urlopen(f"http://127.0.0.1:{port}/status").read()
         assert urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/status", method="HEAD")).status == 200
         try:
@@ -41,7 +42,8 @@ def test_page_scripts_are_valid_javascript(tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node isn't installed, so the page's script can't be checked")
-    for name, html in (("status", dashboard.PAGE), ("product", dashboard.PRODUCT_FILE.read_text())):
+    for name, html in (("status", dashboard.PAGE), ("product", dashboard.PRODUCT_FILE.read_text()),
+                       ("home", dashboard.SITE_FILE.read_text())):
         js = re.search(r"<script>(.*?)</script>", html, re.DOTALL).group(1)
         f = tmp_path / f"{name}.js"
         f.write_text(js)

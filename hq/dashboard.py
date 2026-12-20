@@ -1,4 +1,4 @@
-"""HQ's web pages, served from its own process (stdlib only): the live status page (/status and its data, /api), each
+"""HQ's web pages, served from its own process (stdlib only): the public home page (/), the live status page (/status and its data, /api), each
 product's public page (/p/<slug>, its data at /api/product/<slug>), the design gallery (/design), and GitHub's build
 webhook (/hooks/github). They only read the board; the webhook only tells
 HQ to look at GitHub again.
@@ -245,6 +245,7 @@ load();setInterval(load,5000);
 </script>"""
 
 SITE_DIR = Path(__file__).with_name("site")
+SITE_FILE = SITE_DIR / "index.html"             # the public home page
 PRODUCT_FILE = SITE_DIR / "product.html"        # the shell every product page shares; it reads /api/product/<slug>
 IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
                ".svg": "image/svg+xml"}
@@ -341,7 +342,9 @@ def make_handler(hq):
                     self.send_error(404)
                     return
                 body, ctype = json.dumps(data).encode(), "application/json"
-            elif path in ("", "/status"):
+            elif path in ("", "/index.html"):
+                body, ctype = SITE_FILE.read_bytes(), "text/html; charset=utf-8"
+            elif path == "/status":
                 body, ctype = PAGE.encode(), "text/html; charset=utf-8"
             elif path == "/api":
                 try:
