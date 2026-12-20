@@ -1,15 +1,18 @@
-"""HQ's web pages, served from its own process (stdlib only): the live status page (/status and its data, /api), the
-design gallery (/design), and GitHub's build webhook (/hooks/github). They only read the board; the webhook only tells
+"""HQ's web pages, served from its own process (stdlib only): the live status page (/status and its data, /api), each
+product's public page (/p/<slug>, its data at /api/product/<slug>), the design gallery (/design), and GitHub's build
+webhook (/hooks/github). They only read the board; the webhook only tells
 HQ to look at GitHub again.
 """
 import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from . import gallery, gitops, library, policy, refs
 
@@ -40,6 +43,59 @@ def _product_name(hq, kind, rid):
     return ""
 
 
+def _section(md, name):
+    """The text under '## name' in a markdown brief, up to the next heading."""
+    m = re.search(r"^##\s+" + name + r"[^\n]*\n(.*?)(?=^##\s|\Z)", md, re.DOTALL | re.MULTILINE | re.IGNORECASE)
+    return m.group(1).strip() if m else ""
+
+
+def _plain(text):
+    text = re.sub(r"\[\[?([^\]]*)\]\]?\(([^)]*)\)", r"\1 (\2)", text)   # links keep their words and where they go
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+def _blocks(text, limit=6):
+    """Paragraphs, bullets and numbered steps of a page section as [{'p': ...}|{'li': [...]}|{'ol': [...]}]; stops
+    at any evidence. A paragraph's wrapped lines are one paragraph, and a list carries on across blank lines."""
+    out, items, kind, paragraph = [], [], "li", []
+
+    def close_paragraph():
+        if paragraph:
+            out.append({"p": _plain(" ".join(paragraph))})
+            paragraph.clear()
+
+    def close_list():
+        nonlocal items
+        if items:
+            out.append({kind: items})
+            items = []
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if re.match(r"(#+\s*(?:\*\*)?|\*\*)(evidence|sources?)\b", line, re.IGNORECASE):   # the research is for the crew
+            break
+        step = re.match(r"\d+[.)]\s+(.*)", line)
+        if line.startswith(("- ", "* ")) or step:
+            close_paragraph()
+            if items and kind != ("ol" if step else "li"):
+                close_list()
+            kind = "ol" if step else "li"
+            items.append(_plain(step.group(1) if step else line[2:]))
+        elif not line:
+            close_paragraph()                       # a blank line ends a paragraph, not a list
+        elif items and not paragraph and raw[:1] in (" ", "\t"):
+            items[-1] = _plain(f"{items[-1]} {line}")     # an indented line goes on with the item above it
+        elif line.startswith(("|", "#")):
+            close_paragraph()
+            close_list()
+        else:
+            close_list()
+            paragraph.append(line)
+    close_paragraph()
+    close_list()
+    return out[:limit]
+
+
 def _mark(hq, prod):
     """The URL of a product's mark (design/brand/mark.svg, served by the design gallery), or None. The file's time
     is in the URL so a redrawn mark shows up straight away."""
@@ -57,6 +113,43 @@ def _release(hq, prod):
 
 
 UNCOUNTED = (policy.REJECTED, policy.PROPOSED)    # dropped, or never approved: not part of the product's progress
+
+
+def product_page(hq, slug):
+    """What a product's public page shows: the problem it solves, how it helps and who it's for (from its
+    design/page.md, the public template), progress and its screens."""
+    prod = next((product for product in hq.board.products() if product.get("number")
+                 and product["state"] != policy.P_REJECTED and product.get("slug") == slug), None)
+    if not prod:
+        return None
+    name, tagline = refs.product_ref(prod), refs.split_title(prod["title"])[1] or ""
+    design = library.design_dir(hq.design_repo(prod))
+    try:          # the public words: design/page.md, written for strangers (never the brief, which is for the crew)
+        page = (design / library.PAGE_FILE).read_text()
+    except OSError:
+        page = ""
+    try:          # and design/guide.md: how to set it up and use it
+        guide = (design / library.GUIDE_FILE).read_text()
+    except OSError:
+        guide = ""
+    tickets = [ticket for ticket in hq.board.list(product_id=prod["id"]) if ticket["state"] not in UNCOUNTED]
+    screens = []      # the same cards as the design gallery; each opens that screen's slideshow
+    for screen in hq.screens_for(prod):
+        slides = gallery.screen_slides(screen)
+        picture = slides[0][1]                    # screen.png, or the screen itself when it is an SVG
+        if not screen["retired"] and (screen["path"] / picture).is_file():
+            screens.append({"id": screen["id"], "name": screen["name"], "purpose": screen["purpose"],
+                            "status": screen["status"], "views": len(slides),
+                            "img": f"/design/{slug}/screens/{screen['dir']}/{picture}",
+                            "href": f"/design/{slug}/view/{screen['dir']}"})
+    return {"name": name, "slug": slug, "tagline": tagline, "state": prod["state"], "repo": prod.get("github_repo"),
+            "problem": _blocks(_section(page, "The problem")), "solution": _blocks(_section(page, "How it helps")),
+            "who": _blocks(_section(page, "Who it's for")),
+            "setup": _blocks(_section(guide, "Getting started"), limit=8),
+            "usage": _blocks(_section(guide, "How to use it"), limit=12),
+            "total": len(tickets), "shipped": sum(ticket["state"] == policy.SHIPPED for ticket in tickets),
+            "screens": screens,
+            "logo": _mark(hq, prod), "release": _release(hq, prod)}
 
 
 def snapshot(hq):
@@ -151,6 +244,11 @@ async function load(){
 load();setInterval(load,5000);
 </script>"""
 
+SITE_DIR = Path(__file__).with_name("site")
+PRODUCT_FILE = SITE_DIR / "product.html"        # the shell every product page shares; it reads /api/product/<slug>
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+               ".svg": "image/svg+xml"}
+
 DESIGN_TYPES = {".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
                 ".svg": "image/svg+xml", ".md": "text/plain; charset=utf-8"}
 
@@ -226,6 +324,23 @@ def make_handler(hq):
                     return
                 ctype = DESIGN_TYPES[".html"] if ctype == "dir" else ctype
                 design = True
+            elif path.startswith("/img/"):
+                image = SITE_DIR / "img" / Path(path[5:]).name       # only files in hq/site/img
+                if not image.is_file() or image.suffix.lower() not in IMAGE_TYPES:
+                    self.send_error(404)
+                    return
+                body, ctype = image.read_bytes(), IMAGE_TYPES[image.suffix.lower()]
+            elif re.fullmatch(r"/p/[a-z0-9-]+", path):
+                if product_page(hq, path[3:]) is None:
+                    self.send_error(404)
+                    return
+                body, ctype = PRODUCT_FILE.read_bytes(), "text/html; charset=utf-8"
+            elif re.fullmatch(r"/api/product/[a-z0-9-]+", path):
+                data = product_page(hq, path.rsplit("/", 1)[1])
+                if data is None:
+                    self.send_error(404)
+                    return
+                body, ctype = json.dumps(data).encode(), "application/json"
             elif path in ("", "/status"):
                 body, ctype = PAGE.encode(), "text/html; charset=utf-8"
             elif path == "/api":
@@ -239,7 +354,7 @@ def make_handler(hq):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "public, max-age=3600" if path.startswith("/img/") else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "SAMEORIGIN" if design else "DENY")   # the gallery frames mockups
             if design and raw_design_file(path) and ctype in (DESIGN_TYPES[".html"], DESIGN_TYPES[".svg"]):

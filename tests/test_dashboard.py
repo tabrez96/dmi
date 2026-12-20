@@ -41,7 +41,7 @@ def test_page_scripts_are_valid_javascript(tmp_path):
     node = shutil.which("node")
     if not node:
         pytest.skip("node isn't installed, so the page's script can't be checked")
-    for name, html in (("status", dashboard.PAGE),):
+    for name, html in (("status", dashboard.PAGE), ("product", dashboard.PRODUCT_FILE.read_text())):
         js = re.search(r"<script>(.*?)</script>", html, re.DOTALL).group(1)
         f = tmp_path / f"{name}.js"
         f.write_text(js)
@@ -151,3 +151,67 @@ def test_progress_counts_only_approved_work(hq):
         hq.board.create(state, product_id=pid, state=state)
     product = next(p for p in dashboard.snapshot(hq)["products"] if p["slug"] == "pingr")
     assert (product["shipped"], product["total"]) == (1, 2)
+    assert (dashboard.product_page(hq, "pingr")["shipped"], dashboard.product_page(hq, "pingr")["total"]) == (1, 2)
+
+
+def test_a_product_page_shows_its_public_page_never_the_brief(hq):
+    p = hq.board.create_product("Pingr: never miss a thing")
+    hq.board.update_product(p, slug="pingr", number=1, state="building")
+    lib = hq.products_dir / "pingr" / "design"
+    (lib / "screens" / "S01-home").mkdir(parents=True)
+    (lib / "screens" / "S01-home" / "screen.png").write_bytes(b"x")
+    (lib / "brief.md").write_text("# Pingr\n\n## Problem\nThe owner and friends miss things.\n\n## Users & buyer\n- Buyer: nobody\n")
+    assert dashboard.product_page(hq, "pingr")["problem"] == []          # no page.md yet: nothing, not the brief
+    (lib / "page.md").write_text("# Pingr\n\n## The problem\nPeople **miss** things.\n- one\n\n**Evidence**: secret research\n\n"
+                                 "## How it helps\nIt pings you.\n\n## Who it's for\n- Busy people\n")
+    page = dashboard.product_page(hq, "pingr")
+    assert page["solution"] == [{"p": "It pings you."}] and "owner" not in json.dumps(page)
+    assert page["logo"] is None
+    (lib / "brand").mkdir()
+    (lib / "brand" / "mark.svg").write_text("<svg/>")
+    assert dashboard.product_page(hq, "pingr")["logo"].startswith("/design/pingr/brand/mark.svg?v=")
+    assert dashboard.snapshot(hq)["products"][0]["logo"] == dashboard.product_page(hq, "pingr")["logo"]
+    assert page["problem"] == [{"p": "People **miss** things."}, {"li": ["one"]}]
+    assert page["who"] == [{"li": ["Busy people"]}] and page["screens"][0]["name"] == "Home"
+    assert "secret" not in json.dumps(page)
+
+
+def test_a_product_page_shows_its_setup_and_how_to_steps(hq):
+    p = hq.board.create_product("Pingr: never miss a thing")
+    hq.board.update_product(p, slug="pingr", number=1, state="building")
+    lib = hq.products_dir / "pingr" / "design"
+    lib.mkdir(parents=True)
+    (lib / "guide.md").write_text("# Pingr: guide\n\n## Getting started\n1. Open pingr.app (S01).\n2. Sign in.\n\n"
+                                 "## How to use it\n**Set a reminder**\n1. Tap New (S02).\n- Tip: snooze it.\n")
+    page = dashboard.product_page(hq, "pingr")
+    assert page["setup"] == [{"ol": ["Open pingr.app (S01).", "Sign in."]}]
+    assert page["usage"] == [{"p": "**Set a reminder**"}, {"ol": ["Tap New (S02)."]}, {"li": ["Tip: snooze it."]}]
+    assert dashboard.product_page(hq, "nope") is None
+    srv = dashboard.serve(hq, "127.0.0.1", 0)
+    port = srv.server_address[1]
+    try:
+        assert b"/api/product/" in urllib.request.urlopen(f"http://127.0.0.1:{port}/p/pingr").read()
+        assert json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/product/pingr"))["name"] == "Pingr"
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/p/nope")
+            assert False
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+    finally:
+        srv.shutdown()
+
+
+def test_page_text_keeps_link_targets_and_drops_research_headings():
+    blocks = dashboard._blocks("Install from [the App Store](https://apps.apple.com/x).\n### Evidence\nResearch notes\n")
+    assert blocks == [{"p": "Install from the App Store (https://apps.apple.com/x)."}]
+
+
+def test_page_text_keeps_steps_and_paragraphs_whole():
+    assert dashboard._blocks("1. Download.\n\n2. Sign in.\n\n3. Set up.") == [{"ol": ["Download.", "Sign in.", "Set up."]}]
+    assert dashboard._blocks("One\nparagraph\nover\nmany\nlines\nof\ntext.") == [{"p": "One paragraph over many lines of text."}]
+    assert dashboard._blocks("Public.\n### **Sources**\nPrivate notes") == [{"p": "Public."}]
+
+
+def test_a_wrapped_step_stays_one_step():
+    assert dashboard._blocks("1. Download from\n   https://example.com.\n2. Sign in.") == [
+        {"ol": ["Download from https://example.com.", "Sign in."]}]
