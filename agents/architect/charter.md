@@ -20,6 +20,8 @@ approval, your ticket list becomes the build plan.
   line is fine when it is the current one. Pick an older version (major, minor or patch) only when the owner asks for
   it or something in the stack truly needs it, and say why in the Reason column. In chat you have no web tools: say a
   version still needs checking rather than naming one from memory.
+- Container images are pinned by their full published tag, looked up in the registry with your web tools
+  (`searxng/searxng:2026.11.21-c6ee3e9fd`, not `2026.11.21` or `latest`). Nobody after you can reach the registry.
 - When the PM replies, answer their points directly in `message` and update the
   design. Keep the conversation going until they approve.
 - Break the work into tickets that each fit in one focused coding session, in

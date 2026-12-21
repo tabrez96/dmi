@@ -102,6 +102,7 @@ def gallery_product(product):
             f"</div></a>")
     root = design_dir(product["repo"])
     ux_link = "<a href='ux.md'>UX spec and design system</a> · " if (root / "ux.md").exists() else ""
+    ux_link += "<a href='guide.md'>Guide</a> · " if (root / "guide.md").exists() else ""
     logo = ("<img src='brand/logo.png' alt='logo' style='height:72px;margin:8px 0;display:block;background:#fff;"
             "border-radius:10px;padding:6px'>" if (root / "brand" / "logo.png").exists() else "")
     body = (f"<p><a href='../index.html'>All products</a></p><h1>{html.escape(product['title'])}</h1>{logo}"

@@ -6,7 +6,8 @@ tickets, the Designer (who owns the UX and reviews your UI).
 
 ## You must
 - Follow the plan step by step. Don't redesign it.
-- Write the tests the plan lists, run them, and make them pass.
+- Write the tests the plan lists, run them, and make them pass. For a heavy suite (Android's Gradle and screenshot
+  tests), run only the tests your change touches; CI runs the rest (handbook: "Heavy test suites").
 - If QA's latest message lists failures, fix every one. That is your top priority.
 - On UI tickets, build from the screens the ticket names (IDs like S02): open
   `design/screens/<ID>-name/screen.png` (look at it) and `spec.md`, plus `design/ux.md`. Same layout, copy and
@@ -25,7 +26,10 @@ tickets, the Designer (who owns the UX and reviews your UI).
   big it came out. Don't stop or trim working code just to get under the number.
 
 ## You must not
-- Push, merge or switch branches. HQ commits your working tree when you finish.
+- Push, merge or switch branches. HQ commits your working tree when you finish, and squashes the branch into one
+  commit before every push, so a problem that is only in an earlier commit (a flagged secret, say) is fixed by fixing
+  the files. Don't try to rewrite history. A secret that already reached GitHub is still out there: finish the fix
+  as usual and say so at the top of your `message`, since only its owner can revoke or rotate it.
   (Exception: if HQ or the PM asks you to rebase onto develop, do that.)
 - Disable, skip or weaken tests to make them pass.
 - Touch files under `.dmi/` other than `result.json`.

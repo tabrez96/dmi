@@ -209,7 +209,7 @@ roles:
     tools: [Read, Grep, Glob, Write, Edit, Bash]
     timeout_minutes: 30
     max_usd_per_run: 4
-    max_runs_per_day: 40
+    max_runs_per_day: 60
     logo_review_rounds: 2          # after drawing a logo she looks at HQ's render of it and fixes it, up to this many times (0 = off)
     packages: true
 
@@ -221,7 +221,7 @@ roles:
     secrets: [BRAVE_API_KEY]       # host mode only: extra env vars this role may see
     timeout_minutes: 30
     max_usd_per_run: 4
-    max_runs_per_day: 15
+    max_runs_per_day: 30
 
   planner:                         # per-ticket plans + answers engineer questions
     harness: claude

@@ -215,7 +215,8 @@ missing.
 
 One bot per crew member. Michael's bot also runs the server layout, approval buttons, alerts and slash commands.
 
-1. Create a server called "Dunder Mifflin". Add `DISCORD_GUILD_ID` and `DISCORD_PM_USER_ID` (the PM's Discord user ID) to `.env`.
+1. Create a server called "Dunder Mifflin". Add `DISCORD_GUILD_ID` and `DISCORD_PM_USER_ID` (the PM's Discord user ID) to `.env`. To give someone else the same say (chat with the crew, pitch ideas, press the
+   buttons, run the commands), add their user ID to `DISCORD_CO_OWNER_IDS` (comma-separated).
 2. For each of Michael, Ryan, Oscar, Pam, Jim, Darryl and Dwight: create an application at
    discord.com/developers/applications, reset the bot token, and put it in `.env` as `DISCORD_TOKEN_<NAME>`.
    Michael's bot needs **Message Content Intent**.
@@ -315,8 +316,12 @@ reviewer, as `kody-ai[bot]`). Jim triages their comments together against the co
 and the design: real bugs and missed acceptance criteria go to Darryl (then Dwight re-checks and HQ pushes to the
 same branch); style, speculation and anything that contradicts the design are skipped, and Jim's reason is posted
 as a reply in that comment's thread. Kody's inline comments are its findings; its summary only counts when it
-carries findings and no inline comment does. Each ticket gets at most `github.coderabbit.max_rounds` (2) fix rounds
-across both reviewers; after that the comments are left for the PM. Set `github.kody.enabled: false` to ignore Kody.
+carries findings and no inline comment does. Each ticket gets at most `github.coderabbit.max_rounds` (3) fix rounds
+across both reviewers; after that, comments still open no longer stop a merge when CodeRabbit's Merge Risk for the
+latest commit is low (Michael merges once the build is green, unless `github.auto_merge` is off or the ticket is
+design work: then it waits for the PM's **Ship it**). For a moderate- or high-risk PR HQ posts the open comments with
+**Fix these** (one more round) and **Merge anyway** buttons, so the PM decides without opening the code. A clean PR also
+waits for **Ship it** when its Merge Risk is moderate or high. Set `github.kody.enabled: false` to ignore Kody.
 
 ### Commenting on the PR yourself
 
@@ -336,6 +341,14 @@ When a build on a product's `develop` fails, GitHub tells HQ at once: each repo 
 runs") that posts to `<dashboard.public_url>/hooks/github`. HQ believes only requests signed with
 `GITHUB_WEBHOOK_SECRET` (in `.env`; without it the route doesn't exist). `dmi ci-webhook` registers the webhook on
 every product repo with the GitHub token (or prints the three fields to set by hand if the token can't).
+
+A red build on a ticket's pull request goes back to the engineer with the error from the log. HQ looks at the
+newest run on the PR: if another workflow passed after the one that failed, check the PR yourself (auto-merge still
+waits for every workflow to finish without failing: passed, skipped or neutral all count, so a skipped test workflow
+doesn't hold a merge). One failure the engineer
+can't fix from the sandbox is a stale `uv.lock` (no network, and maybe no Python 3.15 there): HQ regenerates it on the
+host with `uv lock --no-build`, folds it into the ticket's single commit and pushes. Retrying a ticket that was blocked on
+that does the same, up to twice per ticket; after that a retry is an ordinary one.
 
 On a failed `develop` build HQ downloads the failed job's log itself (agents have no network and never see the
 token), cuts it down to the error lines, and files a "Fix the failing build on develop" ticket with that error in
