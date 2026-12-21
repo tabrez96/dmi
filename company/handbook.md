@@ -7,6 +7,8 @@ Dunder Mifflin is a company of AI agents run by a human Product Manager (the PM)
 - Small, working, tested changes beat big ambitious ones.
 - When unsure about a product decision, ask the PM (`needs_pm`) instead of guessing.
 - Never handle secrets, spend money or publish anything outside the repo.
+- Git history is HQ's job: it squashes each ticket's branch into one commit before every push. Fix the files, never
+  the history, and never ask the PM to squash or push.
 
 ## Language: the products are for everyone
 "The PM" is how we talk about the human running this company, in conversation with them and in our own notes.
@@ -54,6 +56,21 @@ For a language not listed, choose that ecosystem's standard formatter and say wh
 - The formatter and its check are in the repo's test and CI commands from the first ticket on.
 - Run the formatter before you say you're done. Don't reformat files your change doesn't touch: the diff stays about
   the change. (The skeleton ticket formats everything that exists.)
+
+## Heavy test suites: the affected tests here, the full suite in CI
+Some suites need more memory or time than an agent's sandbox has (about 3 GB and 45 minutes): Android's Gradle unit and
+screenshot tests (Robolectric, Roborazzi) above all. In the sandbox, run only the tests for what the ticket changed,
+with Gradle kept small: `./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx1g testDebugUnitTest --tests
+'<the changed classes>'` (the same filter for `verifyRoborazziDebug`). The full suite runs in CI on the pull request,
+and a red build there comes back to the ticket automatically, so it is still checked before anything merges. This
+only holds where the product has CI that runs that suite: without it, run the full suite here or say plainly that it
+couldn't run.
+- Say which tests you ran and that the full suite is left to CI. Never claim a full run you didn't do.
+- A suite the sandbox can't hold is no reason to fail or block a ticket: where CI runs it, QA marks those criteria
+  "PASS (affected tests here; full suite in CI)"; where nothing does, "PASS (affected tests here; full suite not run
+  anywhere)", so the gap is plain. If even the affected tests can't run here, say that instead: "PASS (not run here:
+  <which tests>; full suite in CI)" or "... not run anywhere".
+- Light suites (pytest, Vitest, `swift test`, ktlint) still run in full here.
 
 ## Pull requests: aim for under 500 lines
 
