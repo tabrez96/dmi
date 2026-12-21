@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: Activity
+    uid: dmi-activity
+    type: frser-sqlite-datasource
+    access: proxy
+    isDefault: true
+    jsonData:
+      path: /obs/activity.db
+  - name: Logs
+    uid: dmi-logs
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://127.0.0.1:9428

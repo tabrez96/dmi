@@ -1,0 +1,28 @@
+[Unit]
+Description=Dunder Mifflin: the Discord crew and HQ
+After=network-online.target containerd.service docker.service dmi-sandbox-network.service
+Wants=network-online.target dmi-sandbox-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@
+Environment=HOME=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart="@DIR@/.venv/bin/dmi" discord
+Restart=on-failure
+RestartSec=10
+# Stopping is graceful: HQ starts no new agent turns, running ones finish (the longest may take
+# 45 minutes), their results are posted, then the bots disconnect. systemd waits this long
+# before giving up and killing it. Only HQ itself gets the signal (KillMode=mixed): the git pushes and agent runs it
+# started are its children, and a signal to them too would cut a push off halfway and block its ticket.
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=3000
+SyslogIdentifier=dmi
+
+[Install]
+WantedBy=multi-user.target
