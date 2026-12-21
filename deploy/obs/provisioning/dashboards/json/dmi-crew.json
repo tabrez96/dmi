@@ -1,0 +1,1636 @@
+{
+ "uid": "dmi-crew",
+ "title": "Dunder Mifflin: crew activity",
+ "tags": [
+  "dmi",
+  "public"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": false,
+ "timezone": "browser",
+ "refresh": "1m",
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Prompts given",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 18,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS prompts FROM messages WHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000",
+     "rawQueryText": "SELECT COUNT(*) AS prompts FROM messages WHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Messages the operator sent to the crew."
+  },
+  {
+   "id": 2,
+   "title": "PRs shipped",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS \"PRs shipped\" FROM tickets WHERE state='shipped' AND pr_number IS NOT NULL",
+     "rawQueryText": "SELECT COUNT(*) AS \"PRs shipped\" FROM tickets WHERE state='shipped' AND pr_number IS NOT NULL",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#34d399"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "All time."
+  },
+  {
+   "id": 4,
+   "title": "Products launched",
+   "type": "stat",
+   "gridPos": {
+    "x": 8,
+    "y": 1,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS products FROM products WHERE state='launched'",
+     "rawQueryText": "SELECT COUNT(*) AS products FROM products WHERE state='launched'",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#34d399"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "All time."
+  },
+  {
+   "id": 5,
+   "title": "Agent runs",
+   "type": "stat",
+   "gridPos": {
+    "x": 8,
+    "y": 18,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS runs FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "rawQueryText": "SELECT COUNT(*) AS runs FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 6,
+   "title": "Hours worked",
+   "type": "stat",
+   "gridPos": {
+    "x": 16,
+    "y": 18,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(SUM(MIN(COALESCE(ended, strftime('%s','now'))-started, 3600))/3600.0,1) AS hours FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "rawQueryText": "SELECT ROUND(SUM(MIN(COALESCE(ended, strftime('%s','now'))-started, 3600))/3600.0,1) AS hours FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 7,
+   "title": "Running now",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS \"running now\" FROM runs WHERE ended IS NULL AND started > strftime('%s','now')-3600",
+     "rawQueryText": "SELECT COUNT(*) AS \"running now\" FROM runs WHERE ended IS NULL AND started > strftime('%s','now')-3600",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#34d399"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 8,
+   "title": "Peak at once",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "WITH ev AS (\n SELECT started AS t, 1 AS d FROM runs WHERE started > $__from/1000 AND started <= $__to/1000\n UNION ALL SELECT COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) AS t, -1 AS d FROM runs WHERE started <= $__to/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) > $__from/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) <= $__to/1000),\n sweep AS (SELECT SUM(d) OVER (ORDER BY t, d ROWS UNBOUNDED PRECEDING) AS running FROM ev)\nSELECT (SELECT COUNT(*) FROM runs WHERE started <= $__from/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) > $__from/1000)\n + MAX(0, COALESCE((SELECT MAX(running) FROM sweep), 0)) AS 'most at once'",
+     "rawQueryText": "WITH ev AS (\n SELECT started AS t, 1 AS d FROM runs WHERE started > $__from/1000 AND started <= $__to/1000\n UNION ALL SELECT COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) AS t, -1 AS d FROM runs WHERE started <= $__to/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) > $__from/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) <= $__to/1000),\n sweep AS (SELECT SUM(d) OVER (ORDER BY t, d ROWS UNBOUNDED PRECEDING) AS running FROM ev)\nSELECT (SELECT COUNT(*) FROM runs WHERE started <= $__from/1000 AND COALESCE(ended, MIN(CAST(strftime('%s','now') AS INTEGER), started+3600)) > $__from/1000)\n + MAX(0, COALESCE((SELECT MAX(running) FROM sweep), 0)) AS 'most at once'",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "The most agent runs going at the same moment in the range (chat replies included)."
+  },
+  {
+   "id": 9,
+   "title": "Runs OK",
+   "type": "stat",
+   "gridPos": {
+    "x": 8,
+    "y": 22,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(100.0*SUM(ok=1)/NULLIF(COUNT(*),0),1) AS \"success %\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL",
+     "rawQueryText": "SELECT ROUND(100.0*SUM(ok=1)/NULLIF(COUNT(*),0),1) AS \"success %\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#34d399"
+     },
+     "unit": "percent",
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 13,
+   "title": "Sent back",
+   "type": "stat",
+   "gridPos": {
+    "x": 16,
+    "y": 22,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(100.0*SUM(to_state='ready_for_dev')/NULLIF(COUNT(*),0),1) AS \"sent back %\" FROM events WHERE kind='transition' AND from_state IN ('in_qa','design_qa','pr_review') AND to_state NOT IN ('blocked','escalated') AND ts BETWEEN $__from/1000 AND $__to/1000",
+     "rawQueryText": "SELECT ROUND(100.0*SUM(to_state='ready_for_dev')/NULLIF(COUNT(*),0),1) AS \"sent back %\" FROM events WHERE kind='transition' AND from_state IN ('in_qa','design_qa','pr_review') AND to_state NOT IN ('blocked','escalated') AND ts BETWEEN $__from/1000 AND $__to/1000",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "unit": "percent",
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Sent back after review: share of QA, design and PR reviews that sent the ticket back to the engineer."
+  },
+  {
+   "id": 19,
+   "title": "Hours to ship",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 26,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(AVG(h),1) AS hours FROM (SELECT (s.ts-MIN(r.ts))/3600.0 AS h FROM events s\nJOIN events r ON r.ticket_id=s.ticket_id AND r.to_state='ready_for_dev'\nWHERE s.to_state='shipped' AND s.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY s.ticket_id)",
+     "rawQueryText": "SELECT ROUND(AVG(h),1) AS hours FROM (SELECT (s.ts-MIN(r.ts))/3600.0 AS h FROM events s\nJOIN events r ON r.ticket_id=s.ticket_id AND r.to_state='ready_for_dev'\nWHERE s.to_state='shipped' AND s.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY s.ticket_id)",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Average hours to ship a ticket: from ready for development to merged. Includes waiting for approval."
+  },
+  {
+   "id": 20,
+   "title": "In flight",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT COUNT(*) AS tickets FROM tickets WHERE state NOT IN ('shipped','rejected','blocked')",
+     "rawQueryText": "SELECT COUNT(*) AS tickets FROM tickets WHERE state NOT IN ('shipped','rejected','blocked')",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Tickets in flight: not yet shipped, rejected or blocked."
+  },
+  {
+   "id": 10,
+   "title": "Prompts and shipped PRs per day",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT (CAST(ts AS INT)/86400)*86400 AS time, COUNT(*) AS \"prompts given\" FROM messages\nWHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "rawQueryText": "SELECT (CAST(ts AS INT)/86400)*86400 AS time, COUNT(*) AS \"prompts given\" FROM messages\nWHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "queryType": "time_series",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT (CAST(e.ts AS INT)/86400)*86400 AS time, COUNT(*) AS \"PRs shipped\" FROM events e JOIN tickets t ON t.id=e.ticket_id\nWHERE e.to_state='shipped' AND t.pr_number IS NOT NULL AND e.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "rawQueryText": "SELECT (CAST(e.ts AS INT)/86400)*86400 AS time, COUNT(*) AS \"PRs shipped\" FROM events e JOIN tickets t ON t.id=e.ticket_id\nWHERE e.to_state='shipped' AND t.pr_number IS NOT NULL AND e.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "queryType": "time_series",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 70
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "PRs shipped"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#34d399"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "prompts given"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f5a524"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   }
+  },
+  {
+   "id": 11,
+   "title": "Tickets by stage (now)",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 24,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT state, COUNT(*) AS tickets FROM tickets GROUP BY state ORDER BY tickets DESC",
+     "rawQueryText": "SELECT state, COUNT(*) AS tickets FROM tickets GROUP BY state ORDER BY tickets DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "state"
+   }
+  },
+  {
+   "id": 12,
+   "title": "Chat messages per crew member",
+   "type": "barchart",
+   "gridPos": {
+    "x": 12,
+    "y": 30,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT author AS crew, COUNT(*) AS messages FROM messages WHERE kind='say' AND author!='pm' AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY author ORDER BY 2 DESC",
+     "rawQueryText": "SELECT author AS crew, COUNT(*) AS messages FROM messages WHERE kind='say' AND author!='pm' AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY author ORDER BY 2 DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "crew"
+   }
+  },
+  {
+   "id": 23,
+   "title": "Total spent (all time)",
+   "type": "stat",
+   "gridPos": {
+    "x": 16,
+    "y": 1,
+    "w": 8,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs",
+     "rawQueryText": "SELECT ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Every run since the start."
+  },
+  {
+   "id": 24,
+   "title": "Spend per prompt",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 26,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND((SELECT SUM(COALESCE(cost_usd,0)) FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000)\n/NULLIF((SELECT COUNT(*) FROM messages WHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000),0),2) AS usd",
+     "rawQueryText": "SELECT ROUND((SELECT SUM(COALESCE(cost_usd,0)) FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000)\n/NULLIF((SELECT COUNT(*) FROM messages WHERE author='pm' AND kind='say' AND ts BETWEEN $__from/1000 AND $__to/1000),0),2) AS usd",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Spend in range divided by the prompts sent in the same range."
+  },
+  {
+   "id": 21,
+   "title": "Hours to ship each ticket",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 38,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT 'T-'||s.ticket_id AS ticket, ROUND((s.ts-MIN(r.ts))/3600.0,1) AS hours FROM events s\nJOIN events r ON r.ticket_id=s.ticket_id AND r.to_state='ready_for_dev'\nWHERE s.to_state='shipped' AND s.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY s.ticket_id ORDER BY s.ts",
+     "rawQueryText": "SELECT 'T-'||s.ticket_id AS ticket, ROUND((s.ts-MIN(r.ts))/3600.0,1) AS hours FROM events s\nJOIN events r ON r.ticket_id=s.ticket_id AND r.to_state='ready_for_dev'\nWHERE s.to_state='shipped' AND s.ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY s.ticket_id ORDER BY s.ts",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "auto",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "ticket"
+   },
+   "description": "Ready for development to merged. Includes waiting for approval."
+  },
+  {
+   "id": 22,
+   "title": "Review outcomes by stage",
+   "type": "barchart",
+   "gridPos": {
+    "x": 12,
+    "y": 38,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT CASE from_state WHEN 'in_qa' THEN 'QA' WHEN 'design_qa' THEN 'design check' ELSE 'PR review' END AS stage,\nSUM(to_state!='ready_for_dev') AS passed, SUM(to_state='ready_for_dev') AS \"sent back\" FROM events\nWHERE kind='transition' AND from_state IN ('in_qa','design_qa','pr_review') AND to_state NOT IN ('blocked','escalated') AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY from_state",
+     "rawQueryText": "SELECT CASE from_state WHEN 'in_qa' THEN 'QA' WHEN 'design_qa' THEN 'design check' ELSE 'PR review' END AS stage,\nSUM(to_state!='ready_for_dev') AS passed, SUM(to_state='ready_for_dev') AS \"sent back\" FROM events\nWHERE kind='transition' AND from_state IN ('in_qa','design_qa','pr_review') AND to_state NOT IN ('blocked','escalated') AND ts BETWEEN $__from/1000 AND $__to/1000 GROUP BY from_state",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "passed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#34d399"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent back"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f87171"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "orientation": "horizontal",
+    "stacking": "normal",
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "xField": "stage"
+   }
+  },
+  {
+   "id": 14,
+   "title": "Agents running at once",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 46,
+    "w": 24,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "WITH RECURSIVE t(ts) AS (SELECT (CAST($__from/1000 AS INT)/300)*300 UNION ALL SELECT ts+300 FROM t WHERE ts < $__to/1000)\nSELECT ts AS time, (SELECT COUNT(*) FROM runs r WHERE r.started <= t.ts AND COALESCE(r.ended, MIN(CAST(strftime('%s','now') AS INTEGER), r.started+3600)) > t.ts)\n AS \"agents at once\" FROM t ORDER BY ts",
+     "rawQueryText": "WITH RECURSIVE t(ts) AS (SELECT (CAST($__from/1000 AS INT)/300)*300 UNION ALL SELECT ts+300 FROM t WHERE ts < $__to/1000)\nSELECT ts AS time, (SELECT COUNT(*) FROM runs r WHERE r.started <= t.ts AND COALESCE(r.ended, MIN(CAST(strftime('%s','now') AS INTEGER), r.started+3600)) > t.ts)\n AS \"agents at once\" FROM t ORDER BY ts",
+     "queryType": "time_series",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "description": "How many agent runs overlapped, in 5 minute steps."
+  },
+  {
+   "id": 15,
+   "title": "Finished and failed runs per hour",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 54,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT (CAST(started AS INT)/3600)*3600 AS time, SUM(ok=1) AS finished, SUM(COALESCE(ok,1)=0) AS failed\nFROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL GROUP BY 1 ORDER BY 1",
+     "rawQueryText": "SELECT (CAST(started AS INT)/3600)*3600 AS time, SUM(ok=1) AS finished, SUM(COALESCE(ok,1)=0) AS failed\nFROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL GROUP BY 1 ORDER BY 1",
+     "queryType": "time_series",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 70,
+      "stacking": {
+       "mode": "normal"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f87171"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "finished"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#34d399"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   }
+  },
+  {
+   "id": 16,
+   "title": "Runs per crew member",
+   "type": "barchart",
+   "gridPos": {
+    "x": 12,
+    "y": 54,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT role, COUNT(*) AS runs FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY role ORDER BY runs DESC",
+     "rawQueryText": "SELECT role, COUNT(*) AS runs FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY role ORDER BY runs DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "role"
+   }
+  },
+  {
+   "id": 17,
+   "title": "Average run length (minutes)",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 62,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT role, ROUND(AVG(ended-started)/60.0,1) AS \"avg minutes\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL AND ended-started<=3600 GROUP BY role ORDER BY 2 DESC",
+     "rawQueryText": "SELECT role, ROUND(AVG(ended-started)/60.0,1) AS \"avg minutes\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 AND ended IS NOT NULL AND ended-started<=3600 GROUP BY role ORDER BY 2 DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "role"
+   }
+  },
+  {
+   "id": 18,
+   "title": "Latest ticket activity",
+   "type": "table",
+   "gridPos": {
+    "x": 12,
+    "y": 62,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT datetime(ts,'unixepoch') AS \"when (UTC)\", 'T-'||ticket_id AS ticket, actor, COALESCE(to_state, kind) AS \"what happened\"\nFROM events WHERE ts BETWEEN $__from/1000 AND $__to/1000 ORDER BY ts DESC LIMIT 40",
+     "rawQueryText": "SELECT datetime(ts,'unixepoch') AS \"when (UTC)\", 'T-'||ticket_id AS ticket, actor, COALESCE(to_state, kind) AS \"what happened\"\nFROM events WHERE ts BETWEEN $__from/1000 AND $__to/1000 ORDER BY ts DESC LIMIT 40",
+     "queryType": "table",
+     "timeColumns": []
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 91,
+   "title": "Spend in range (USD)",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 71,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "rawQueryText": "SELECT ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs WHERE started BETWEEN $__from/1000 AND $__to/1000",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 93,
+   "title": "Spend per day",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 75,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT (CAST(started AS INT)/86400)*86400 AS time, ROUND(SUM(COALESCE(cost_usd,0)),2) AS \"USD per day\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "rawQueryText": "SELECT (CAST(started AS INT)/86400)*86400 AS time, ROUND(SUM(COALESCE(cost_usd,0)),2) AS \"USD per day\" FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY 1 ORDER BY 1",
+     "queryType": "time_series",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   }
+  },
+  {
+   "id": 94,
+   "title": "Spend per crew member",
+   "type": "barchart",
+   "gridPos": {
+    "x": 12,
+    "y": 75,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT role, ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY role ORDER BY usd DESC",
+     "rawQueryText": "SELECT role, ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY role ORDER BY usd DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "role"
+   }
+  },
+  {
+   "id": 96,
+   "title": "Models",
+   "type": "table",
+   "gridPos": {
+    "x": 12,
+    "y": 83,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT model, COUNT(*) AS runs, ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY model ORDER BY usd DESC",
+     "rawQueryText": "SELECT model, COUNT(*) AS runs, ROUND(SUM(COALESCE(cost_usd,0)),2) AS usd FROM runs\nWHERE started BETWEEN $__from/1000 AND $__to/1000 GROUP BY model ORDER BY usd DESC",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 92,
+   "title": "Spend per shipped PR (USD)",
+   "type": "stat",
+   "gridPos": {
+    "x": 12,
+    "y": 71,
+    "w": 12,
+    "h": 4
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT ROUND(SUM(COALESCE(r.cost_usd,0))/NULLIF(COUNT(DISTINCT t.id),0),2) AS usd FROM runs r\nJOIN tickets t ON r.subject='ticket' AND r.subject_id=t.id WHERE t.state='shipped' AND t.pr_number IS NOT NULL",
+     "rawQueryText": "SELECT ROUND(SUM(COALESCE(r.cost_usd,0))/NULLIF(COUNT(DISTINCT t.id),0),2) AS usd FROM runs r\nJOIN tickets t ON r.subject='ticket' AND r.subject_id=t.id WHERE t.state='shipped' AND t.pr_number IS NOT NULL",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "All time: the average cost of every ticket run, per shipped PR."
+  },
+  {
+   "id": 95,
+   "title": "Spend per ticket (shipped PRs)",
+   "type": "barchart",
+   "gridPos": {
+    "x": 0,
+    "y": 83,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "dmi-activity"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "dmi-activity"
+     },
+     "queryText": "SELECT 'T-'||t.id AS ticket, ROUND(SUM(COALESCE(r.cost_usd,0)),2) AS usd FROM runs r\nJOIN tickets t ON r.subject='ticket' AND r.subject_id=t.id WHERE t.state='shipped' AND t.pr_number IS NOT NULL GROUP BY t.id ORDER BY t.id",
+     "rawQueryText": "SELECT 'T-'||t.id AS ticket, ROUND(SUM(COALESCE(r.cost_usd,0)),2) AS usd FROM runs r\nJOIN tickets t ON r.subject='ticket' AND r.subject_id=t.id WHERE t.state='shipped' AND t.pr_number IS NOT NULL GROUP BY t.id ORDER BY t.id",
+     "queryType": "table",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "auto",
+    "legend": {
+     "showLegend": false
+    },
+    "xField": "ticket"
+   },
+   "description": "All time."
+  },
+  {
+   "id": 80,
+   "type": "row",
+   "title": "All time and right now (the time filter doesn't change these)",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 81,
+   "type": "row",
+   "title": "In the selected time range (top right)",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 17,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 97,
+   "type": "row",
+   "title": "Spend breakdowns (private)",
+   "collapsed": false,
+   "panels": [],
+   "gridPos": {
+    "x": 0,
+    "y": 70,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "id": 98,
+   "title": "Spend breakdowns",
+   "type": "text",
+   "gridPos": {
+    "x": 0,
+    "y": 70,
+    "w": 24,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#f5a524"
+     },
+     "custom": {
+      "fillOpacity": 25,
+      "lineWidth": 2
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "mode": "html",
+    "content": "<div style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px\"><div style=\"opacity:.8\">The spend breakdowns are private.</div><a href=\"/dashboard/login\" target=\"_top\" style=\"padding:9px 20px;border-radius:8px;background:#f5a524;color:#111;font-weight:600;text-decoration:none\">Log in to view them</a></div>"
+   }
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "style": "dark"
+}
